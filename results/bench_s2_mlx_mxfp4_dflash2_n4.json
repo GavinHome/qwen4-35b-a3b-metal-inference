@@ -1,0 +1,131 @@
+{
+  "name": "s2_mlx_mxfp4_dflash2_n4",
+  "notes": "Stage 2: Native MLX MXFP4 + DFlash2 Q8 (n=4, stock MLX)",
+  "timestamp": "2026-12-11T12:40:38-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 49.87,
+    "warm_ttft_ms": 71.9,
+    "prefill_4k_tps": 1848.76,
+    "prefill_4k_ttft_ms": 2163.4,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1761.51,
+    "prefill_12k_ttft_ms": 6816.0,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 55.07,
+    "concurrent_4x_wall_s": 14.53,
+    "peak_rss_gb": 26.28,
+    "mtp_accept_pct": 22.9
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 71.9,
+        "total_s": 2.98,
+        "decode_tps": 87.68,
+        "prompt_tps": 862.34,
+        "draft_n": 435,
+        "draft_n_accepted": 147,
+        "output_preview": "```python\n\"\"\"\nLRU (Least Recently Used) Cache Implementation\n===========================================\nUses a doubly l"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 67.8,
+        "total_s": 5.25,
+        "decode_tps": 49.21,
+        "prompt_tps": 827.02,
+        "draft_n": 576,
+        "draft_n_accepted": 111,
+        "output_preview": "Three mechanisms that individually optimize different parts of the LLM inference stack, but on Apple Silicon they create"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 83.3,
+        "total_s": 5.197,
+        "decode_tps": 49.87,
+        "prompt_tps": 634.5,
+        "draft_n": 589,
+        "draft_n_accepted": 108,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 2163.4,
+      "total_s": 2.827,
+      "decode_tps": 46.71,
+      "prompt_tps": 1848.76,
+      "draft_n": 43,
+      "draft_n_accepted": 20,
+      "output_preview": "Based on the telemetry from nodes 0 through 47, here is the summary of the three main bottlenecks:\n\n*   **Cyclical"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 6816.0,
+      "total_s": 7.392,
+      "decode_tps": 53.81,
+      "prompt_tps": 1761.51,
+      "draft_n": 53,
+      "draft_n_accepted": 17,
+      "output_preview": "Based on the telemetry log from nodes 0 through 143, here is the summary of the three main bottlenecks:\n\n*   **C"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 4006.3,
+        "total_s": 7.513,
+        "decode_tps": 56.75,
+        "prompt_tps": 542.67,
+        "draft_n": 417,
+        "draft_n_accepted": 95,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## 1. Foundational Concepts\n\n### What Is a Ring Buffer?\n\nA ring buffer (also called a c"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 73.0,
+        "total_s": 3.932,
+        "decode_tps": 51.57,
+        "prompt_tps": 564.58,
+        "draft_n": 452,
+        "draft_n_accepted": 85,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. The Core Problem: Attention's Memory Wall\n\nStandard attention computes `s"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 7592.2,
+        "total_s": 11.19,
+        "decode_tps": 55.31,
+        "prompt_tps": 522.05,
+        "draft_n": 415,
+        "draft_n_accepted": 96,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. The Core Problem: Why Splits Exist\n\nB+ tree page splits are the fundamen"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 11257.9,
+        "total_s": 14.524,
+        "decode_tps": 60.93,
+        "prompt_tps": 585.31,
+        "draft_n": 362,
+        "draft_n_accepted": 109,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. The Core Problem\n\nWhen we perform matrix multiplication with quant"
+      }
+    ]
+  }
+}

@@ -161,7 +161,10 @@ def main() -> None:
     ap.add_argument("--ple", choices=["gpu", "cpu", "lazy", "auto"], default=None)
     ap.add_argument("--mtp", choices=["on", "off"], default=None)
     ap.add_argument("--spec-type", choices=["none", "draft-mtp", "draft-dflash2"], default=None)
-    ap.add_argument("--dflash-model", type=str, default=None, help="Path to DFlash2 GGUF drafter")
+    ap.add_argument("--dflash-model", type=str, default=None, help="Path to DFlash2 GGUF or safetensors drafter")
+    ap.add_argument("--dflash-quant-bits", type=int, choices=[4, 8], default=None, help="Quantize MLX DFlash2 draft linear layers (4 or 8)")
+    ap.add_argument("--mlx-model", type=str, default=str(Path.home() / "models" / "Qwen4-35B-A3B-Uncensored-MLX-MXFP4"), help="Local MLX model dir or HF repo for --engine mlx")
+    ap.add_argument("--fused-kernels", action="store_true", help="Enable Stage 3 custom fused Metal 4 kernels (--engine mlx)")
     ap.add_argument("--draft-max", type=int, default=None)
     ap.add_argument("--qsa-topk", type=int, default=None, help="Override qwen4exp.attention.indexer.top_k (e.g. 256)")
     ap.add_argument("--batch", type=int, default=None)
@@ -183,9 +186,24 @@ def main() -> None:
     quant = args.quant or rec["quant"]
 
     if args.engine == "mlx":
-        if not hw.mlx_lm_available:
-            sys.exit("mlx-lm is not installed. Install with: uv pip install mlx-lm (and supply an MLX safetensors Qwen4 repo).")
-        cmd = ["mlx_lm.server", "--model", str(args.model_dir), "--host", args.host, "--port", str(args.port)]
+        repo_root = Path(__file__).resolve().parent.parent
+        venv_py = repo_root / ".venv" / "bin" / "python"
+        py_bin = str(venv_py) if venv_py.exists() else sys.executable
+        cmd = [
+            py_bin, "-u", str(repo_root / "scripts" / "mlx_server.py"),
+            "--model", args.mlx_model,
+            "--host", args.host,
+            "--port", str(args.port),
+        ]
+        if args.spec_type == "draft-dflash2" or args.dflash_model:
+            df_dir = args.dflash_model or str(Path.home() / "models" / "Qwen4-35B-A3B-Dflash2")
+            cmd += ["--dflash-model", df_dir]
+            if args.draft_max is not None:
+                cmd += ["--dflash-n-draft", str(args.draft_max)]
+            if args.dflash_quant_bits is not None:
+                cmd += ["--dflash-quant-bits", str(args.dflash_quant_bits)]
+        if args.fused_kernels:
+            cmd += ["--fused-kernels"]
     else:
         model_path = resolve_gguf_path(args.model_dir, quant)
         cmd = build_llamacpp_cmd(args, rec, model_path)

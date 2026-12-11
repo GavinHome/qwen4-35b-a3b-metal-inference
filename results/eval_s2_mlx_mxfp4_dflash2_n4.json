@@ -1,0 +1,122 @@
+{
+  "name": "s2_mlx_mxfp4_dflash2_n4",
+  "suite_version": "v2-16task",
+  "timestamp": "2026-12-11T12:41:34-0800",
+  "passed": 15,
+  "total": 16,
+  "score_pct": 93.8,
+  "tasks": [
+    {
+      "id": "code_merge_intervals",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 0.99,
+      "detail": "ok"
+    },
+    {
+      "id": "code_dijkstra",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 3.67,
+      "detail": "ok"
+    },
+    {
+      "id": "code_lru_cache",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.72,
+      "detail": "ok"
+    },
+    {
+      "id": "code_toposort_cycle",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 2.43,
+      "detail": "ok"
+    },
+    {
+      "id": "code_sql_aggregate",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 0.55,
+      "detail": "rows=[('carol', 450.0), ('dave', 210.0), ('alice', 200.0)]"
+    },
+    {
+      "id": "math_arithmetic",
+      "category": "math",
+      "passed": true,
+      "latency_s": 1.74,
+      "detail": "ans=59160 | out=37 * 14 * 60 = 37 * 840 = 31080\n52 * 9 * 60 = 52 * 540 = 28080\nTotal = 59160</th"
+    },
+    {
+      "id": "math_combinatorics",
+      "category": "math",
+      "passed": true,
+      "latency_s": 4.3,
+      "detail": "ans=60 | out=APPLE has letters A, P, P, L, E. Choose 4-letter permutations from multiset {A, "
+    },
+    {
+      "id": "math_modular_exp",
+      "category": "math",
+      "passed": true,
+      "latency_s": 2.58,
+      "detail": "ans=4 (exp=4) | out=7^2026 mod 13. Order of 7 mod 13: 7^1=7, 7^2=49=10, 7^3=70=5, 7^4=35=9, 7^5=63=1"
+    },
+    {
+      "id": "logic_ordering",
+      "category": "reasoning",
+      "passed": true,
+      "latency_s": 3.9,
+      "detail": "We have: Alice > Bob. Charlie < Bob. Dana > Alice. Eve is between Bob and Alice in height, meaning B"
+    },
+    {
+      "id": "logic_knights_knaves",
+      "category": "reasoning",
+      "passed": true,
+      "latency_s": 2.68,
+      "detail": "A says: \"At least one of us is a Knave.\"\n\nIf A is a Knave, then the statement is false, so both are "
+    },
+    {
+      "id": "instr_strict_json",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 0.6,
+      "detail": "{\"model\":\"qwen4\",\"active_b\":3,\"tags\":[\"moe\",\"efficient\",\"sparse\"],\"quantized\":true}"
+    },
+    {
+      "id": "instr_constraints",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 0.31,
+      "detail": "words=7, has_e=False: A fat cat sat on a mat."
+    },
+    {
+      "id": "longctx_needle_8k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 7.98,
+      "detail": "ORION-7492-KESTREL"
+    },
+    {
+      "id": "longctx_triple_needle_24k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 15.42,
+      "detail": "found=3/3 | out=COBALT-3141-FALCON, QUARTZ-8827-LYNX, OBSIDIAN-5093-VIPER"
+    },
+    {
+      "id": "tech_decode_bound",
+      "category": "technical",
+      "passed": true,
+      "latency_s": 2.37,
+      "detail": "Batch-size-1 autoregressive LLM decoding is **memory-bandwidth-bound** because each forward pass mus"
+    },
+    {
+      "id": "code_bug_fix",
+      "category": "coding",
+      "passed": false,
+      "latency_s": 4.09,
+      "detail": "Traceback (most recent call last):\n  File \"/var/folders/cc/_bf8t57n7m3d_v9mw5w49wtm0000gn/T/tmpyi39xto7.py\", line 13, in <module>\n    assert find_first([1,2,2,2,3], 2) == 1\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError"
+    }
+  ]
+}
