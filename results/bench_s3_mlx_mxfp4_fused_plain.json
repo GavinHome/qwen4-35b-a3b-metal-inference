@@ -1,0 +1,131 @@
+{
+  "name": "s3_mlx_mxfp4_fused_plain",
+  "notes": "Stage 3: Native MLX MXFP4 + 8 Fused Metal 4 Kernels + Weight-Fused Projections (plain)",
+  "timestamp": "2026-12-11T12:43:13-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 69.49,
+    "warm_ttft_ms": 72.2,
+    "prefill_4k_tps": 1529.09,
+    "prefill_4k_ttft_ms": 2618.1,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1903.92,
+    "prefill_12k_ttft_ms": 6307.2,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 68.24,
+    "concurrent_4x_wall_s": 11.72,
+    "peak_rss_gb": 25.54,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 66.1,
+        "total_s": 3.34,
+        "decode_tps": 77.84,
+        "prompt_tps": 978.78,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "```python\n\"\"\"\nLRU (Least Recently Used) Cache Implementation\n\nData structures used:\n  - Hash map (dict): O(1) key \u2192 node"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 72.2,
+        "total_s": 3.993,
+        "decode_tps": 65.01,
+        "prompt_tps": 800.86,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Interaction of MoE Routing, KV-Cache Quantization, and MTP on Apple Silicon\n\n## The Core Tension: One Memory Pool, Thr"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 183.3,
+        "total_s": 3.851,
+        "decode_tps": 69.49,
+        "prompt_tps": 289.66,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 2618.1,
+      "total_s": 3.226,
+      "decode_tps": 50.79,
+      "prompt_tps": 1529.09,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "Based on the telemetry log for nodes 0 through 47, here is the summary of the system's behavior:\n\n*   **Cyclic Queue Wai"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 6307.2,
+      "total_s": 6.869,
+      "decode_tps": 55.21,
+      "prompt_tps": 1903.92,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "Based on the telemetry log from nodes 0 through 143, here is the summary of the three main bottlenecks:\n\n- **Cyc"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 2980.7,
+        "total_s": 5.736,
+        "decode_tps": 72.14,
+        "prompt_tps": 751.54,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## 1. Core Concept\n\nA lock-free ring buffer is a fixed-size circular data structure tha"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 135.5,
+        "total_s": 2.924,
+        "decode_tps": 71.31,
+        "prompt_tps": 305.37,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## Overview\n\nFlash Attention on Apple Metal represents a sophisticated approach"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 8941.9,
+        "total_s": 11.721,
+        "decode_tps": 71.54,
+        "prompt_tps": 234.96,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. Overview\n\nB+ tree page splits are one of the most fundamental operations"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 5921.8,
+        "total_s": 8.764,
+        "decode_tps": 69.95,
+        "prompt_tps": 214.09,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Motivation and Setup\n\nQuantized matrix multiplication computes the"
+      }
+    ]
+  }
+}

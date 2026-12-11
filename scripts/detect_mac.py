@@ -87,6 +87,7 @@ class MacHardware:
     perf_cores: int
     gpu_cores: int | None
     metal_version: str
+    has_metal4: bool
     ram_gb: int
     disk_free_gb: float
     macos_version: str
@@ -158,6 +159,7 @@ def detect_hardware() -> MacHardware:
         perf_cores=perf_cores,
         gpu_cores=gpu_cores,
         metal_version=metal_version,
+        has_metal4=("Metal 4" in metal_version),
         ram_gb=ram_gb,
         disk_free_gb=disk_free_gb,
         macos_version=macos_version,
@@ -220,6 +222,9 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
         "threads": min(12, hw.perf_cores),
         "n_gpu_layers": 99,
         "parallel": parallel,
+        "fused_metal4_kernels": hw.has_metal4,
+        "recommended_mlx_model": str(Path.home() / "models" / "Qwen4-35B-A3B-Uncensored-MLX-MXFP4"),
+        "recommended_dflash2_dir": str(Path.home() / "models" / "Qwen4-35B-A3B-Dflash2"),
     }
 
 
