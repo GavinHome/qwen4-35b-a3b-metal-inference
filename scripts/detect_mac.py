@@ -164,22 +164,25 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
     if mode not in ("quality", "balanced", "fast"):
         raise ValueError(f"Unsupported mode: {mode}")
 
-    # Tier selection based on unified memory
+    # Tier selection based on unified memory (defaults empirically verified on M5 Max 128 GB)
     if hw.ram_gb >= 96:
         tier = "128GB+ Ultra/Max"
         quant_by_mode = {"quality": "UD-Q8_K_XL", "balanced": "UD-Q6_K_XL", "fast": "UD-Q4_K_XL"}
-        ctx_size = 32768
-        ple_mode = "gpu"  # plenty of unified RAM; keep PLE resident on GPU or CPU based on sweep
-        kv_cache = "q8_0" if mode != "quality" else "q8_0"
+        parallel = 4
+        ctx_size = 131072  # 32,768 tokens per slot across 4 parallel slots
+        ple_mode = "cpu"   # -ot per_layer_token_embd=CPU --lazy-mode off beat GPU & lazy under Metal MTP
+        kv_cache = "q8_0"  # beat q4_0 on decode speed, MTP acceptance, and 4x concurrent throughput
     elif hw.ram_gb >= 64:
         tier = "64GB Pro/Max"
         quant_by_mode = {"quality": "UD-Q6_K_XL", "balanced": "UD-Q4_K_XL", "fast": "UD-Q4_K_XL"}
-        ctx_size = 16384
+        parallel = 2
+        ctx_size = 65536  # 32,768 tokens per slot across 2 parallel slots
         ple_mode = "cpu"
         kv_cache = "q8_0"
     else:
         tier = "32-48GB Base/Pro"
         quant_by_mode = {"quality": "UD-Q4_K_XL", "balanced": "UD-Q3_K_XL", "fast": "UD-Q3_K_XL"}
+        parallel = 1
         ctx_size = 16384
         ple_mode = "cpu"
         kv_cache = "q8_0"
@@ -202,7 +205,7 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
         "ubatch_size": 512,
         "threads": min(12, hw.perf_cores),
         "n_gpu_layers": 99,
-        "parallel": 4,
+        "parallel": parallel,
     }
 
 

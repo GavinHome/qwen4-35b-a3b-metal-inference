@@ -44,6 +44,7 @@ def stream_chat(
         "temperature": temperature,
         "seed": seed,
         "stream": True,
+        "cache_prompt": False,
         "stream_options": {"include_usage": True},
     }
     if disable_thinking:
@@ -116,7 +117,7 @@ def stream_chat(
 
 
 def make_long_prompt(target_tokens: int) -> str:
-    # ~110 tokens per paragraph, varied enough to prevent trivial prefix/ngram shortcuts
+    # ~83 tokens per paragraph, varied enough to prevent trivial prefix/ngram shortcuts
     base = (
         "Section {i}: In distributed heterogeneous inference systems, memory bandwidth, "
         "KV-cache quantization error, speculative draft acceptance rates, and Metal shader "
@@ -125,11 +126,11 @@ def make_long_prompt(target_tokens: int) -> str:
         "HEX-{h:04X} across {v3} active mixture-of-experts routing slots.\n"
     )
     paras = []
-    n_paras = max(1, target_tokens // 62)
+    n_paras = max(1, target_tokens // 83)
     for i in range(n_paras):
         paras.append(base.format(i=i, v1=380 + (i * 17) % 140, v2=12 + (i * 7) % 35, h=(i * 2654435761) & 0xFFFF, v3=8))
     return (
-        "Analyze the following system telemetry log and summarize the three main bottlenecks "
+        f"[PREFILL-BENCH-{target_tokens}] Analyze the following system telemetry log and summarize the three main bottlenecks "
         "in 2 concise bullet points:\n\n" + "".join(paras)
     )
 

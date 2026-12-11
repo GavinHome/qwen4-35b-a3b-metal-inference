@@ -1,0 +1,80 @@
+{
+  "name": "q8_cpu_q4kv_mtp",
+  "timestamp": "2026-12-11T09:36:16-0800",
+  "score": "8/10",
+  "passed": 8,
+  "total": 10,
+  "pass_rate_pct": 80.0,
+  "tasks": [
+    {
+      "id": "code_merge_intervals",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 4.3,
+      "detail": "ok"
+    },
+    {
+      "id": "code_dijkstra",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 7.92,
+      "detail": "ok"
+    },
+    {
+      "id": "code_lru_cache",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 15.52,
+      "detail": "ok"
+    },
+    {
+      "id": "math_arithmetic",
+      "category": "math",
+      "passed": true,
+      "latency_s": 2.73,
+      "detail": "37 \u00d7 14 \u00d7 60 = 31,080\n52 \u00d7 9 \u00d7 60 = 28,080\nTotal = 59160\n\n**59160**"
+    },
+    {
+      "id": "math_combinatorics",
+      "category": "math",
+      "passed": false,
+      "latency_s": 1.11,
+      "detail": "**18**"
+    },
+    {
+      "id": "logic_ordering",
+      "category": "reasoning",
+      "passed": false,
+      "latency_s": 3.33,
+      "detail": "Based on the clues provided, here is the step-by-step logical deduction:\n\n1.  **"
+    },
+    {
+      "id": "instr_strict_json",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 1.78,
+      "detail": "{\"model\":\"qwen4\",\"active_b\":3,\"tags\":[\"efficient\",\"multilingual\",\"reasoning\"],\"quantized\":true}"
+    },
+    {
+      "id": "instr_constraints",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 1.38,
+      "detail": "words=7, has_e=False: That fat cat naps on my sofa."
+    },
+    {
+      "id": "longctx_needle_8k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 31.26,
+      "detail": "ORION-7492-KESTREL"
+    },
+    {
+      "id": "tech_decode_bound",
+      "category": "technical",
+      "passed": true,
+      "latency_s": 2.71,
+      "detail": "At batch size 1, autoregressive decoding is **memory-bandwidth-bound** because each forward pass must load the"
+    }
+  ]
+}

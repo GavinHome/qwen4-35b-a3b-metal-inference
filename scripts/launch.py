@@ -77,24 +77,32 @@ def build_llamacpp_cmd(args: argparse.Namespace, rec: dict, model_path: Path) ->
 
     ple = args.ple or rec["ple_placement"]
     if ple == "cpu":
-        cmd += ["-ot", "per_layer_token_embd=CPU"]
+        cmd += ["-ot", "per_layer_token_embd=CPU", "--lazy-mode", "off"]
     elif ple == "lazy":
         cmd += ["--lazy-mode", "on"]
-    # ple == "gpu": keep everything on unified Metal GPU
+    elif ple == "gpu":
+        # Explicitly disable lazy-mode (which defaults to 'auto' for >4 GiB tensors)
+        # so per_layer_token_embd stays resident in unified GPU memory.
+        cmd += ["--lazy-mode", "off"]
+    # ple == "auto": omit --lazy-mode to preserve llama-server's default behavior
 
     mtp = args.mtp if args.mtp is not None else ("on" if rec.get("spec_type") == "draft-mtp" else "off")
     if mtp == "on":
         cmd += [
             "--spec-type", "draft-mtp",
-            "--draft-max", str(args.draft_max if args.draft_max is not None else rec.get("spec_draft_max", 3)),
+            "--spec-draft-n-max", str(args.draft_max if args.draft_max is not None else rec.get("spec_draft_max", 3)),
         ]
     else:
         cmd += ["--spec-type", "none"]
 
-    if args.no_mmap:
-        cmd += ["--no-mmap"]
-    if args.mlock:
-        cmd += ["--mlock"]
+    if args.load_mode:
+        cmd += ["--load-mode", args.load_mode]
+    elif args.no_mmap and args.mlock:
+        cmd += ["--load-mode", "mlock"]
+    elif args.no_mmap:
+        cmd += ["--load-mode", "none"]
+    elif args.mlock:
+        cmd += ["--load-mode", "mmap+mlock"]
     if args.reasoning_off:
         cmd += ["--reasoning-budget", "0"]
 
@@ -121,12 +129,13 @@ def main() -> None:
     ap.add_argument("--ngl", type=int, default=None)
     ap.add_argument("--flash-attn", choices=["on", "off", "auto"], default=None)
     ap.add_argument("--kv-cache", choices=["f16", "q8_0", "q4_0"], default=None)
-    ap.add_argument("--ple", choices=["gpu", "cpu", "lazy"], default=None)
+    ap.add_argument("--ple", choices=["gpu", "cpu", "lazy", "auto"], default=None)
     ap.add_argument("--mtp", choices=["on", "off"], default=None)
     ap.add_argument("--draft-max", type=int, default=None)
     ap.add_argument("--batch", type=int, default=None)
     ap.add_argument("--ubatch", type=int, default=None)
     ap.add_argument("--threads", type=int, default=None)
+    ap.add_argument("--load-mode", choices=["auto", "none", "mmap", "mlock", "mmap+mlock", "dio"], default=None)
     ap.add_argument("--no-mmap", action="store_true")
     ap.add_argument("--mlock", action="store_true")
     ap.add_argument("--reasoning-off", action="store_true", help="Set --reasoning-budget 0")
