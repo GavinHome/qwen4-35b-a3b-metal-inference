@@ -1,19 +1,21 @@
 # Qwen4-35B-A3B Metal Inference Engine (Apple Silicon)
 
-Hardware-agnostic Apple Silicon inference launcher, benchmark suite, and deterministic quality gate for **`SC117/Qwen4-35B-A3B-abliterated-UD-GGUF`** powered by native **`llama.cpp` (Metal 4 / Metal 3)** with built-in **Multi-Token Prediction (MTP)** speculative decoding.
+Hardware-agnostic Apple Silicon inference launcher, benchmark suite, and deterministic quality gate for **`SC117/Qwen4-35B-A3B-abliterated-UD-GGUF`** powered by native **`llama.cpp` (Metal 4 / Metal 3)** with quant-aware **Multi-Token Prediction (MTP)** speculative decoding.
 
-Empirically tuned on an **Apple M5 Max (40-core GPU, 18 CPU cores, 128 GB unified RAM)** — see [COMPARISON.md](COMPARISON.md) for the full 14-run Before → After benchmark and quality matrix.
+Empirically tuned on an **Apple M5 Max (40-core GPU Metal 4, 18 CPU cores, 128 GB unified RAM)** — see [COMPARISON.md](COMPARISON.md) for the full clean idle-GPU and GPU-contended benchmark & quality matrices.
 
-## Headline Results (M5 Max 128 GB, under active GPU multitasking)
+## Headline Results (Clean Idle M5 Max 128 GB)
 
-| Profile | Config | 1-Stream Decode | 4x Concurrent | RSS | Quality Gate |
-|---|---|---:|---:|---:|---|
-| **BEFORE Baseline** | `UD-Q8_K_XL`, `llama-server` defaults | 18.40 tok/s | 40.24 tok/s | 43.88 GB | 7/10 |
-| **AFTER (`--mode quality`)** | `UD-Q8_K_XL`, `PLE cpu`, `FA on`, `Q8` KV, `MTP d=3` | **23.05 tok/s (+25.3%)** | 32.41 tok/s | 62.04 GB | 7/10 |
-| **AFTER (`--mode fast` — Recommended)** | `UD-Q4_K_XL`, `PLE cpu`, `FA on`, `Q8` KV, `MTP d=3` | **30.58 tok/s (+66.2%)** | 39.15 tok/s | **37.84 GB** | **8/10** |
-| **Batch / Multi-User (`--mtp off`)** | `UD-Q6_K_XL`, `PLE cpu`, `FA on`, `Q8` KV, `MTP off` | 26.35 tok/s | **45.33 tok/s** | 52.56 GB | 7/10 |
+| Profile | Config | 1-Stream Decode | Warm TTFT | 4x Concurrent | RSS | Quality Gate |
+|---|---|---:|---:|---:|---:|---|
+| **BEFORE Baseline** | `UD-Q8_K_XL`, `llama-server` defaults | 45.78 tok/s | 285.7 ms | 105.92 tok/s | 43.29 GB | 7/10 |
+| **AFTER (`--mode quality`)** | `UD-Q8_K_XL`, `PLE cpu`, `FA on`, `Q8` KV, **MTP `d=3`** | **77.85 tok/s (+70.1%)** | 220.5 ms | 104.34 tok/s | 61.74 GB | 7/10 |
+| **AFTER (`--mode fast` — Fastest)** | `UD-Q4_K_XL`, `PLE cpu`, `FA on`, `Q8` KV, `MTP off` | **81.72 tok/s (+78.5%)** | **155.0 ms** | 132.36 tok/s | **37.15 GB** | **8/10** |
+| **Batch / Multi-User (`--mode balanced --mtp off`)** | `UD-Q6_K_XL`, `PLE cpu`, `FA on`, `Q8` KV, `MTP off` | 60.31 tok/s | 200.5 ms | **135.22 tok/s** | 51.83 GB | 7/10 |
 
-> **Recommendation**: Use **`--mode fast` (`UD-Q4_K_XL` + MTP `d=3`)** for interactive single-user work (+66.2% faster than Q8 baseline, 8/10 quality gate, 37.8 GB RAM). Use **`--mode quality` (`UD-Q8_K_XL` + MTP `d=3`)** for maximum precision. Pass **`--mtp off`** when serving 4+ concurrent requests.
+> **Recommendation**:
+> - **Fastest overall + lowest RAM**: `--mode fast` (`UD-Q4_K_XL`, MTP off) → **81.72 tok/s**, **155 ms TTFT**, **37.2 GB RSS**, **8/10 quality**.
+> - **Best full-precision Q8**: `--mode quality` (`UD-Q8_K_XL` + native MTP `d=3`) → **77.85 tok/s (+70.1% over Q8 baseline)** — nearly as fast as Q4 at full 8-bit fidelity!
 
 ---
 
@@ -28,10 +30,11 @@ Empirically tuned on an **Apple M5 Max (40-core GPU, 18 CPU cores, 128 GB unifie
 ### 1. Inspect Hardware & Recommended Profile
 
 ```bash
+python3 scripts/detect_mac.py --mode quality
 python3 scripts/detect_mac.py --mode fast
 ```
 
-| Unified RAM Tier | `--mode quality` | `--mode balanced` | `--mode fast` | Per-Slot Context |
+| Unified RAM Tier | `--mode quality` (MTP `d=3`) | `--mode balanced` (MTP `d=3`) | `--mode fast` (MTP off) | Per-Slot Context |
 |---|---|---|---|---|
 | **128 GB+ (Max / Ultra)** | `UD-Q8_K_XL` (62.3 GB) | `UD-Q6_K_XL` (52.2 GB) | `UD-Q4_K_XL` (36.2 GB) | 32K × 4 slots (`-c 131072 -np 4`) |
 | **64 GB (Pro / Max)** | `UD-Q6_K_XL` (52.2 GB) | `UD-Q4_K_XL` (36.2 GB) | `UD-Q4_K_XL` (36.2 GB) | 32K × 2 slots (`-c 65536 -np 2`) |
@@ -41,7 +44,7 @@ python3 scripts/detect_mac.py --mode fast
 
 ```bash
 hf download SC117/Qwen4-35B-A3B-abliterated-UD-GGUF \
-  --include "UD-Q4_K_XL/*" "mmproj-BF16.gguf" \
+  --include "UD-Q8_K_XL/*" "UD-Q4_K_XL/*" "mmproj-BF16.gguf" \
   --local-dir ~/models/Qwen4-35B-A3B-abliterated-UD-GGUF
 ```
 
@@ -50,16 +53,16 @@ hf download SC117/Qwen4-35B-A3B-abliterated-UD-GGUF \
 ### 3. Launch OpenAI-Compatible Server
 
 ```bash
-# Recommended interactive mode (UD-Q4_K_XL + PLE CPU + FA on + Q8 KV + MTP d=3)
+# Fastest overall (UD-Q4_K_XL, 81.7 tok/s, 37.2 GB RSS)
 python3 scripts/launch.py --mode fast --port 8088
 
-# Maximum quality mode (UD-Q8_K_XL + MTP d=3)
+# Full-precision Q8 with native MTP d=3 (UD-Q8_K_XL, 77.9 tok/s, 61.7 GB RSS)
 python3 scripts/launch.py --mode quality --port 8088
 
 # Add multimodal vision support (mmproj-BF16.gguf) or run detached
-python3 scripts/launch.py --mode fast --vision --background --port 8088
+python3 scripts/launch.py --mode quality --vision --background --port 8088
 
-# High-concurrency batch mode (disable MTP for 4+ parallel streams)
+# Max 4x concurrent throughput (UD-Q6_K_XL, 135.2 tok/s agg)
 python3 scripts/launch.py --mode balanced --mtp off --port 8088
 ```
 
@@ -70,21 +73,19 @@ API endpoint: `http://127.0.0.1:8088/v1/chat/completions`
 ## Reproducing Benchmarks & Quality Gate
 
 ```bash
-# Run a full isolated server lifecycle: launch -> benchmark -> 10-task quality eval -> shutdown
 python3 scripts/sweep.py --name my_test --port 8088 --eval -- \
-  --quant UD-Q4_K_XL --ple cpu --kv-cache q8_0 --flash-attn on --mtp on --draft-max 3 --ctx 131072 --parallel 4
+  --quant UD-Q8_K_XL --ple cpu --kv-cache q8_0 --flash-attn on --mtp on --draft-max 3 --ctx 131072 --parallel 4
 
-# Regenerate comparison Markdown table from results/*.json
 python3 scripts/compare_runs.py
 ```
 
 ## Repo Layout
 
-- `scripts/detect_mac.py` — Apple Silicon hardware probe & RAM-tiered profile recommender
+- `scripts/detect_mac.py` — Apple Silicon hardware probe & RAM-tiered quant/MTP recommender
 - `scripts/launch.py` — One-command `llama-server` (and optional `mlx_lm.server`) launcher
 - `scripts/benchmark.py` — Streaming 1-stream decode, warm TTFT, uncached 4K/12K prefill, 4x concurrent aggregate, RSS & MTP acceptance bench
-- `scripts/eval_quality.py` — 10-task deterministic (`temp=0, seed=42`) quality gate (coding with execution, math, logic, strict JSON, constraints, 8K needle, technical)
+- `scripts/eval_quality.py` — 10-task deterministic (`temp=0, seed=42`) quality gate
 - `scripts/sweep.py` — Clean server start/health/bench/eval/teardown runner
 - `scripts/compare_runs.py` — Markdown comparison table generator
-- `results/` — Committed JSON benchmark & quality artifacts from all 14 runs
+- `results/` — Committed JSON benchmark & quality artifacts (idle-GPU + contended sweeps)
 - `COMPARISON.md` — Detailed Before → After analysis and knob-by-knob findings

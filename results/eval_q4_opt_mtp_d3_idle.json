@@ -1,0 +1,80 @@
+{
+  "name": "q4_opt_mtp_d3_idle",
+  "timestamp": "2026-12-11T11:15:46-0800",
+  "score": "8/10",
+  "passed": 8,
+  "total": 10,
+  "pass_rate_pct": 80.0,
+  "tasks": [
+    {
+      "id": "code_merge_intervals",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.13,
+      "detail": "ok"
+    },
+    {
+      "id": "code_dijkstra",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 2.24,
+      "detail": "ok"
+    },
+    {
+      "id": "code_lru_cache",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.5,
+      "detail": "ok"
+    },
+    {
+      "id": "math_arithmetic",
+      "category": "math",
+      "passed": true,
+      "latency_s": 0.89,
+      "detail": "**21560**\n\n(37 \u00d7 840 s = 31,080; 52 \u00d7 540 s = 28,080; total = 59,160... let me r"
+    },
+    {
+      "id": "math_combinatorics",
+      "category": "math",
+      "passed": false,
+      "latency_s": 0.32,
+      "detail": "**18**"
+    },
+    {
+      "id": "logic_ordering",
+      "category": "reasoning",
+      "passed": false,
+      "latency_s": 0.33,
+      "detail": "Eve, Charlie, Bob, Alice, Dana"
+    },
+    {
+      "id": "instr_strict_json",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 0.5,
+      "detail": "{\"model\":\"qwen4\",\"active_b\":3,\"tags\":[\"efficient\",\"multilingual\",\"reasoning\"],\"quantized\":true}"
+    },
+    {
+      "id": "instr_constraints",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 0.38,
+      "detail": "words=7, has_e=False: That fat cat naps on my sofa."
+    },
+    {
+      "id": "longctx_needle_8k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 14.11,
+      "detail": "ORION-7492-KESTREL"
+    },
+    {
+      "id": "tech_decode_bound",
+      "category": "technical",
+      "passed": true,
+      "latency_s": 1.26,
+      "detail": "At batch size 1, autoregressive decoding is **memory-bandwidth-bound** because each forward pass must load the"
+    }
+  ]
+}

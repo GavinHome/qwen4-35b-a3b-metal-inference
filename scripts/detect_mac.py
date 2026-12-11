@@ -188,6 +188,10 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
         kv_cache = "q8_0"
 
     quant = quant_by_mode[mode]
+    # Empirically verified on idle Apple M5 Max:
+    # - UD-Q8_K_XL & UD-Q6_K_XL are bandwidth-bound -> MTP d=3 gives +70% (Q8) / +11% (Q6) decode boost.
+    # - UD-Q4_K_XL already decodes at 81.7 tok/s -> MTP overhead hurts (69.6 tok/s), so MTP off wins both 1x and 4x.
+    use_mtp = quant in ("UD-Q8_K_XL", "UD-Q6_K_XL", "UD-Q5_K_XL")
     return {
         "tier": tier,
         "mode": mode,
@@ -199,7 +203,7 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
         "kv_cache_k": kv_cache,
         "kv_cache_v": kv_cache,
         "ple_placement": ple_mode,
-        "spec_type": "draft-mtp",
+        "spec_type": "draft-mtp" if use_mtp else "none",
         "spec_draft_max": 3,
         "batch_size": 2048,
         "ubatch_size": 512,
