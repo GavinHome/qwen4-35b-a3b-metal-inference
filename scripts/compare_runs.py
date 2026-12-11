@@ -23,7 +23,10 @@ def main() -> None:
         name = b["name"]
         s = b["summary"]
         ev = evals.get(name)
-        q_str = ev["score"] if ev else "—"
+        if ev:
+            q_str = ev.get("score") or f"{ev['passed']}/{ev['total']}"
+        else:
+            q_str = "—"
         mtp_str = f"{s['mtp_accept_pct']}%" if s.get("mtp_accept_pct") is not None else "off"
         rss_str = f"{s['peak_rss_gb']}" if s.get("peak_rss_gb") is not None else "—"
         print(

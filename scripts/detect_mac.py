@@ -21,6 +21,9 @@ from typing import Any
 
 REPO_ID = "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF"
 DEFAULT_MODEL_DIR = Path.home() / "models" / "Qwen4-35B-A3B-abliterated-UD-GGUF"
+DEFAULT_GSQ_DIR = Path.home() / "models" / "Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF"
+DEFAULT_DFLASH2_Q8 = Path.home() / "models" / "Qwen4-35B-A3B-DFlash2-GGUF" / "dflash2-Qwen4-35B-A3B-Q8_0.gguf"
+DEFAULT_DFLASH2_MXFP4 = Path.home() / "models" / "Qwen4-35B-A3B-DFlash2-GGUF" / "Qwen4-35B-A3B-DFlash2-MXFP4.gguf"
 
 QUANT_CATALOG: dict[str, dict[str, Any]] = {
     "UD-Q8_K_XL": {
@@ -52,6 +55,13 @@ QUANT_CATALOG: dict[str, dict[str, Any]] = {
         "min_ram_gb": 48,
         "shard1": "UD-Q4_K_M/Qwen4-35B-A3B-abliterated-UD-Q4_K_M-00001-of-00002.gguf",
         "quality_note": "Compact 4-bit standard quant",
+    },
+    "GSQ-RCO-IQ3_XXS": {
+        "gb": 15.5,
+        "min_ram_gb": 24,
+        "abs_shard1": str(DEFAULT_GSQ_DIR / "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf"),
+        "shard1": "Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-abliterated-00001-of-00002.gguf",
+        "quality_note": "SC117 abliterated GSQ-RCO IQ3_XXS (15.5 GB Shard-1 + shared PLE Shard-2)",
     },
     "UD-Q3_K_XL": {
         "gb": 28.0,

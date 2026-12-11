@@ -1,0 +1,131 @@
+{
+  "name": "s1_q8_dflash2_n8",
+  "notes": "Stage 1: UD-Q8_K_XL + PLE cpu + f16 KV + DFlash2 Q8_0 (n=8)",
+  "timestamp": "2026-12-11T12:12:12-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 30.65,
+    "warm_ttft_ms": 266.7,
+    "prefill_4k_tps": 870.94,
+    "prefill_4k_ttft_ms": 4592.8,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 941.13,
+    "prefill_12k_ttft_ms": 12767.9,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 47.46,
+    "concurrent_4x_wall_s": 16.86,
+    "peak_rss_gb": 64.37,
+    "mtp_accept_pct": 15.3
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 156.8,
+        "total_s": 5.842,
+        "decode_tps": 44.85,
+        "prompt_tps": 391.26,
+        "draft_n": 701,
+        "draft_n_accepted": 154,
+        "output_preview": "```python\n\"\"\"\nLRU (Least Recently Used) Cache Implementation\n===============================================\nAchieves O("
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 287.9,
+        "total_s": 8.912,
+        "decode_tps": 29.57,
+        "prompt_tps": 197.01,
+        "draft_n": 938,
+        "draft_n_accepted": 117,
+        "output_preview": "The interaction between Mixture-of-Experts (MoE) routing, KV-cache quantization, and Multi-Token Prediction (MTP) on App"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 266.7,
+        "total_s": 8.588,
+        "decode_tps": 30.65,
+        "prompt_tps": 201.75,
+        "draft_n": 918,
+        "draft_n_accepted": 121,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: A Guide to Diagnosing Transformer Inference Bottlenecks\n\nThis guide provides a s"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 4592.8,
+      "total_s": 5.207,
+      "decode_tps": 50.5,
+      "prompt_tps": 870.94,
+      "draft_n": 56,
+      "draft_n_accepted": 21,
+      "output_preview": "Based on the telemetry data from the 48-node distributed inference cluster, here are the three main bottlenecks:\n\n*   **"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 12767.9,
+      "total_s": 13.588,
+      "decode_tps": 37.81,
+      "prompt_tps": 941.13,
+      "draft_n": 89,
+      "draft_n_accepted": 17,
+      "output_preview": "Based on the telemetry logs from the 144-node distributed inference cluster, here are the three main bottlenecks summari"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 922.7,
+        "total_s": 16.454,
+        "decode_tps": 12.81,
+        "prompt_tps": 46.4,
+        "draft_n": 662,
+        "draft_n_accepted": 102,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## Table of Contents\n1. [Foundational Concepts](#1-foundational-concepts)\n2. [Why Lock-"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 922.9,
+        "total_s": 16.849,
+        "decode_tps": 12.5,
+        "prompt_tps": 46.38,
+        "draft_n": 716,
+        "draft_n_accepted": 95,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction and Context\n\nFlash Attention is an algorithm that computes e"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 923.2,
+        "total_s": 16.261,
+        "decode_tps": 12.97,
+        "prompt_tps": 47.6,
+        "draft_n": 651,
+        "draft_n_accepted": 104,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## Table of Contents\n1. [Introduction & Motivation](#1-introduction--motivatio"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 923.2,
+        "total_s": 12.514,
+        "decode_tps": 17.17,
+        "prompt_tps": 45.49,
+        "draft_n": 508,
+        "draft_n_accepted": 126,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Problem Setup and Notation\n\nQuantized matrix multiplication comput"
+      }
+    ]
+  }
+}

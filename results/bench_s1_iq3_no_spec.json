@@ -1,0 +1,131 @@
+{
+  "name": "s1_iq3_no_spec",
+  "notes": "Stage 1: SC117 GSQ-RCO IQ3_XXS + PLE cpu + f16 KV + no spec",
+  "timestamp": "2026-12-11T12:17:34-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 62.86,
+    "warm_ttft_ms": 307.6,
+    "prefill_4k_tps": 956.17,
+    "prefill_4k_ttft_ms": 4181.9,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1093.78,
+    "prefill_12k_ttft_ms": 10987.3,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 136.66,
+    "concurrent_4x_wall_s": 5.85,
+    "peak_rss_gb": 39.4,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 589.3,
+        "total_s": 3.606,
+        "decode_tps": 84.53,
+        "prompt_tps": 103.67,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "```python\n\"\"\"\nLRU (Least Recently Used) Cache Implementation\n==============================================\nAchieves O(1"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 307.6,
+        "total_s": 4.833,
+        "decode_tps": 56.35,
+        "prompt_tps": 182.59,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "The interaction between Mixture-of-Experts (MoE), KV-cache quantization, and Multi-Token Prediction (MTP) on Apple Silic"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 208.2,
+        "total_s": 4.265,
+        "decode_tps": 62.86,
+        "prompt_tps": 257.47,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: A Guide to Diagnosing Memory-Bandwidth vs. Compute-Bound Bottlenecks in Transfor"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 4181.9,
+      "total_s": 4.632,
+      "decode_tps": 68.95,
+      "prompt_tps": 956.17,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "Based on the telemetry log provided for the distributed heterogeneous inference system, here are the three main bottlene"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 10987.3,
+      "total_s": 11.472,
+      "decode_tps": 64.06,
+      "prompt_tps": 1093.78,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "Based on the telemetry data from 144 nodes, here are the three main bottlenecks summarized in two concise bullet points:"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 435.3,
+        "total_s": 5.851,
+        "decode_tps": 36.75,
+        "prompt_tps": 105.31,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## Table of Contents\n1. [Foundational Concepts](#foundational-concepts)\n2. [Architectur"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 433.4,
+        "total_s": 5.849,
+        "decode_tps": 36.74,
+        "prompt_tps": 104.76,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal: A Technical Deep Dive\n\n## 1. Introduction and Context\n\nFlash Attention is a GPU"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 433.5,
+        "total_s": 5.849,
+        "decode_tps": 36.74,
+        "prompt_tps": 107.27,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## Overview\n\nA B+ tree page split is one of the most critical operations in a "
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 433.7,
+        "total_s": 5.849,
+        "decode_tps": 36.74,
+        "prompt_tps": 102.15,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Problem Setup and Notation\n\nConsider two matrices $A \\in \\mathbb{R"
+      }
+    ]
+  }
+}

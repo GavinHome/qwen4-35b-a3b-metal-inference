@@ -26,13 +26,21 @@ import time
 import urllib.request
 from pathlib import Path
 
-from detect_mac import DEFAULT_MODEL_DIR, QUANT_CATALOG, REPO_ID, detect_hardware, recommend_profile
+from detect_mac import (
+    DEFAULT_DFLASH2_Q8,
+    DEFAULT_MODEL_DIR,
+    QUANT_CATALOG,
+    REPO_ID,
+    detect_hardware,
+    recommend_profile,
+)
 
 
 def resolve_gguf_path(model_dir: Path, quant: str) -> Path:
     if quant not in QUANT_CATALOG:
         raise ValueError(f"Unknown quant '{quant}'. Choose from: {', '.join(QUANT_CATALOG)}")
-    shard1 = model_dir / QUANT_CATALOG[quant]["shard1"]
+    entry = QUANT_CATALOG[quant]
+    shard1 = Path(entry["abs_shard1"]) if "abs_shard1" in entry else (model_dir / entry["shard1"])
     if not shard1.exists():
         raise FileNotFoundError(
             f"Model shard not found: {shard1}\n"
@@ -86,14 +94,35 @@ def build_llamacpp_cmd(args: argparse.Namespace, rec: dict, model_path: Path) ->
         cmd += ["--lazy-mode", "off"]
     # ple == "auto": omit --lazy-mode to preserve llama-server's default behavior
 
-    mtp = args.mtp if args.mtp is not None else ("on" if rec.get("spec_type") == "draft-mtp" else "off")
-    if mtp == "on":
+    spec_type = args.spec_type
+    if spec_type is None:
+        if args.mtp == "on":
+            spec_type = "draft-mtp"
+        elif args.mtp == "off":
+            spec_type = "none"
+        else:
+            spec_type = rec.get("spec_type", "none")
+
+    if spec_type == "draft-dflash2":
+        dflash_path = Path(args.dflash_model) if args.dflash_model else DEFAULT_DFLASH2_Q8
+        if not dflash_path.exists():
+            raise FileNotFoundError(f"DFlash2 draft GGUF not found: {dflash_path}")
+        cmd += [
+            "--spec-type", "draft-dflash2",
+            "--spec-draft-model", str(dflash_path),
+            "--spec-draft-n-max", str(args.draft_max if args.draft_max is not None else 4),
+            "--spec-draft-p-min", "0",
+        ]
+    elif spec_type == "draft-mtp":
         cmd += [
             "--spec-type", "draft-mtp",
             "--spec-draft-n-max", str(args.draft_max if args.draft_max is not None else rec.get("spec_draft_max", 3)),
         ]
     else:
         cmd += ["--spec-type", "none"]
+
+    if args.qsa_topk is not None:
+        cmd += ["--override-kv", f"qwen4exp.attention.indexer.top_k=int:{args.qsa_topk}"]
 
     if args.load_mode:
         cmd += ["--load-mode", args.load_mode]
@@ -131,7 +160,10 @@ def main() -> None:
     ap.add_argument("--kv-cache", choices=["f16", "q8_0", "q4_0"], default=None)
     ap.add_argument("--ple", choices=["gpu", "cpu", "lazy", "auto"], default=None)
     ap.add_argument("--mtp", choices=["on", "off"], default=None)
+    ap.add_argument("--spec-type", choices=["none", "draft-mtp", "draft-dflash2"], default=None)
+    ap.add_argument("--dflash-model", type=str, default=None, help="Path to DFlash2 GGUF drafter")
     ap.add_argument("--draft-max", type=int, default=None)
+    ap.add_argument("--qsa-topk", type=int, default=None, help="Override qwen4exp.attention.indexer.top_k (e.g. 256)")
     ap.add_argument("--batch", type=int, default=None)
     ap.add_argument("--ubatch", type=int, default=None)
     ap.add_argument("--threads", type=int, default=None)
