@@ -1,0 +1,131 @@
+{
+  "name": "s4a_mometal_plain_gpu",
+  "notes": "mometal MIT C++/Metal, Qwen4-35B-A3B-4bit, plain M=1 GPU-only, KV8",
+  "timestamp": "2026-12-11T13:05:34-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 176.92,
+    "warm_ttft_ms": 71.8,
+    "prefill_4k_tps": 1895.23,
+    "prefill_4k_ttft_ms": 2105.8,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1864.9,
+    "prefill_12k_ttft_ms": 6427.1,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 161.46,
+    "concurrent_4x_wall_s": 4.95,
+    "peak_rss_gb": 2.7,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 73.0,
+        "total_s": 1.453,
+        "decode_tps": 185.53,
+        "prompt_tps": 835.69,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# LRU Cache Implementation\n\n## Approach\n\nAn LRU (Least Recently Used) cache evicts the least recently accessed item when"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 71.8,
+        "total_s": 1.519,
+        "decode_tps": 176.92,
+        "prompt_tps": 765.94,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "The interaction between Mixture-of-Experts (MoE) routing, KV-cache quantization, and Multi-Token Prediction (MTP) specul"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 70.7,
+        "total_s": 1.535,
+        "decode_tps": 174.78,
+        "prompt_tps": 735.21,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 2105.8,
+      "total_s": 2.29,
+      "decode_tps": 173.42,
+      "prompt_tps": 1895.23,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "The telemetry log is synthetic/templated \u2014 every section repeats the same boilerplate with only three values changing in"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 6427.1,
+      "total_s": 6.621,
+      "decode_tps": 164.9,
+      "prompt_tps": 1864.9,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Queue wait time is the dominant latency bottleneck.** Queue waits cycle through a fixed set of values (12, 19, 26,"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 3696.8,
+        "total_s": 4.954,
+        "decode_tps": 159.08,
+        "prompt_tps": 10.82,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## 1. Conceptual Foundation\n\nA ring buffer (circular buffer) is a fixed-size data struc"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 1264.0,
+        "total_s": 2.38,
+        "decode_tps": 179.17,
+        "prompt_tps": 31.65,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction and Context\n\nFlash Attention is an I/O-aware exact attention"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 59.6,
+        "total_s": 1.205,
+        "decode_tps": 174.56,
+        "prompt_tps": 688.05,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. Overview\n\nA **page split** is one of the most critical operations in a B"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 2443.4,
+        "total_s": 3.624,
+        "decode_tps": 169.34,
+        "prompt_tps": 15.96,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Problem Setup\n\nConsider matrices **A** \u2208 \u211d^(m\u00d7n) and **B** \u2208 \u211d^(n\u00d7"
+      }
+    ]
+  }
+}

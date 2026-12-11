@@ -1,0 +1,131 @@
+{
+  "name": "s4a_omlx_4bit_dflash2",
+  "notes": "oMLX 0.8.6rc1 (custom Metal kernels), Qwen4-35B-A3B-4bit + RadixArk DFlash2 adaptive",
+  "timestamp": "2026-12-11T13:11:22-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 114.14,
+    "warm_ttft_ms": 81.4,
+    "prefill_4k_tps": 2132.14,
+    "prefill_4k_ttft_ms": 1871.8,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 2563.47,
+    "prefill_12k_ttft_ms": 4675.7,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 105.41,
+    "concurrent_4x_wall_s": 7.59,
+    "peak_rss_gb": 19.34,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 81.4,
+        "total_s": 2.324,
+        "decode_tps": 114.14,
+        "prompt_tps": 749.02,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# LRU Cache Implementation\n\n## Approach\n\n- **Hash Map** (`OrderedDict`-style with a dict): provides O(1) lookup by key.\n"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 78.4,
+        "total_s": 2.17,
+        "decode_tps": 122.41,
+        "prompt_tps": 701.57,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "The interaction between Mixture-of-Experts (MoE) routing, KV-cache quantization, and Multi-Token Prediction (MTP) specul"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 81.8,
+        "total_s": 3.623,
+        "decode_tps": 72.29,
+        "prompt_tps": 635.54,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 1871.8,
+      "total_s": 2.458,
+      "decode_tps": 54.63,
+      "prompt_tps": 2132.14,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Queue wait time is the dominant latency bottleneck**, with 12 nodes at 40 ms and 10 nodes at 33 ms \u2014"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 4675.7,
+      "total_s": 5.053,
+      "decode_tps": 84.88,
+      "prompt_tps": 2563.47,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "*   **Queue Wait Time Saturation:** Queue wait times cycle through a fixed set of values (12, 19, 26, "
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 176.8,
+        "total_s": 6.764,
+        "decode_tps": 30.36,
+        "prompt_tps": 226.19,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## 1. Conceptual Foundation\n\nA ring buffer (circular queue) is a fixed-size data struct"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 277.4,
+        "total_s": 7.589,
+        "decode_tps": 27.35,
+        "prompt_tps": 144.18,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction and Context\n\nFlash Attention is an algorithm that rewrites a"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 375.0,
+        "total_s": 6.687,
+        "decode_tps": 31.69,
+        "prompt_tps": 109.34,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. Overview\n\nA **page split** (also called a **node split** or **page split"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 389.1,
+        "total_s": 7.484,
+        "decode_tps": 28.19,
+        "prompt_tps": 100.22,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Problem Setup\n\nConsider matrices **A** \u2208 \u211d^(m\u00d7n) and **B** \u2208 \u211d^(n\u00d7"
+      }
+    ]
+  }
+}
