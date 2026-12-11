@@ -16,6 +16,7 @@ struct DynHorizon {
     bool  enabled = true;
     float cal_acc[kBins] = {};
     float cal_tot[kBins] = {};
+    float ema_ratio = 1.0f;    // Stage 5 Lever 1: online acceptance ratio (actual / expected)
     float rho_draft = 0.095f;  // dimensionless T_draft / T_verify(8)
     float scale_lut[9] = {0.0f, 0.420f, 0.517f, 0.602f, 0.681f, 0.757f, 0.830f, 0.901f, 1.000f};
 
@@ -38,6 +39,7 @@ struct DynHorizon {
     }
 
     void reset_cal() noexcept {
+        ema_ratio = 1.0f;
         for (int b = 0; b < kBins; ++b) {
             const float p0 = 0.18f + 0.74f * ((b + 0.5f) / float(kBins));
             cal_acc[b] = 4.0f * p0;
@@ -50,16 +52,22 @@ struct DynHorizon {
         return std::clamp(b, 0, kBins - 1);
     }
 
-    int choose_k(int max_k, const float* confs) const noexcept {
+    int choose_k(int max_k, const float* confs, bool allow_zero = false) const noexcept {
         if (!enabled || max_k <= 1 || confs == nullptr) return max_k;
         float S = 1.0f;
         float exp_tok = 1.0f;
-        int best_k = 1;
-        float best_rate = -1.0f;
+        // Allow k=0 (M=1 fast bail-out) only when the first draft token is virtually certain to reject (<0.05).
+        const bool try_zero = allow_zero && (confs[0] < 0.05f);
+        int best_k = try_zero ? 0 : 1;
+        float best_rate = try_zero ? (1.0f / (rho_draft + scale_m(1))) : -1.0f;
+        // Domain-adaptive high-streak boost: ramps k upward on high-acceptance coding/JSON/thinking
+        // streaks (mult in [1.0, 1.25]) without ever under-drafting normal prose.
+        const float mult = std::clamp(ema_ratio, 1.00f, 1.25f);
         const int lim = std::min(max_k, 7);
         for (int k = 1; k <= lim; ++k) {
             const int b = bin_of(confs[k - 1]);
-            const float p = std::clamp(cal_acc[b] / std::max(cal_tot[b], 1e-4f), 0.02f, 0.99f);
+            const float p_raw = cal_acc[b] / std::max(cal_tot[b], 1e-4f);
+            const float p = std::clamp(p_raw * mult, 0.02f, 0.99f);
             S *= p;
             exp_tok += S;
             const float rate = exp_tok / (rho_draft + scale_m(k + 1));
@@ -72,13 +80,19 @@ struct DynHorizon {
     }
 
     void observe(int k_ver, int n_acc, const float* confs) noexcept {
-        if (confs == nullptr) return;
+        if (confs == nullptr || k_ver <= 0) return;
         const int n_obs = std::min(k_ver, n_acc + 1);
+        float pred_sum = 0.0f;
         for (int j = 0; j < n_obs; ++j) {
             const int b = bin_of(confs[j]);
+            pred_sum += std::clamp(cal_acc[b] / std::max(cal_tot[b], 1e-4f), 0.02f, 0.99f);
             const float y = (j < n_acc) ? 1.0f : 0.0f;
             cal_acc[b] = cal_acc[b] * 0.96f + y;
             cal_tot[b] = cal_tot[b] * 0.96f + 1.0f;
+        }
+        if (pred_sum > 0.05f) {
+            const float r = std::clamp(float(n_acc) / pred_sum, 0.6f, 1.6f);
+            ema_ratio = 0.88f * ema_ratio + 0.12f * r;
         }
     }
 };

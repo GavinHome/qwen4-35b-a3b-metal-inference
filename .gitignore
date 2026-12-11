@@ -1,5 +1,5 @@
 # Local model weights & caches
-models/
+/models/
 *.gguf
 *.bin
 *.safetensors
