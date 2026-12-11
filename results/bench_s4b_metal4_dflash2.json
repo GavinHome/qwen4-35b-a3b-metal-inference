@@ -1,0 +1,53 @@
+{
+  "name": "s4b_metal4_dflash2",
+  "notes": "qwen4-metal4 Stage 4B (double-buffered Metal 4.0 NAX MoE/HC/Dense prefill + FC_ALIGNED16 decode), Qwen4-35B-A3B-4bit + RadixArk DFlash2, KV8",
+  "timestamp": "2026-12-11T14:07:35-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 232.8,
+    "warm_ttft_ms": 67.6,
+    "prefill_4k_tps": 2513.63,
+    "prefill_4k_ttft_ms": 1587.7,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 2417.29,
+    "prefill_12k_ttft_ms": 4958.5,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 215.04,
+    "concurrent_4x_wall_s": 3.72,
+    "peak_rss_gb": 3.63,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 68.4,
+        "decode_tps": 336.47,
+        "spec_accept": "184/294 (63%)"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 64.0,
+        "decode_tps": 217.29,
+        "spec_accept": "134/312 (43%)"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 64.9,
+        "decode_tps": 232.8,
+        "spec_accept": "146/270 (54%)"
+      }
+    ],
+    "coding_eval_peak_tps": 498.6,
+    "coding_eval_peak_task": "code_merge_intervals (87/97 = 90% DFlash2 accept)"
+  }
+}

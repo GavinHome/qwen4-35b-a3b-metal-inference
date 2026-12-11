@@ -27,7 +27,10 @@ import urllib.request
 from pathlib import Path
 
 from detect_mac import (
+    DEFAULT_DFLASH2_DIR,
     DEFAULT_DFLASH2_Q8,
+    DEFAULT_METAL4_BIN,
+    DEFAULT_METAL4_MODEL_DIR,
     DEFAULT_MODEL_DIR,
     QUANT_CATALOG,
     REPO_ID,
@@ -51,17 +54,58 @@ def resolve_gguf_path(model_dir: Path, quant: str) -> Path:
 
 
 def wait_for_health(host: str, port: int, timeout_s: int = 180) -> bool:
-    url = f"http://{host}:{port}/health"
+    urls = [f"http://{host}:{port}/health", f"http://{host}:{port}/v1/models"]
     deadline = time.time() + timeout_s
     while time.time() < deadline:
-        try:
-            with urllib.request.urlopen(url, timeout=3) as resp:
-                if resp.status == 200:
-                    return True
-        except Exception:
-            pass
+        for url in urls:
+            try:
+                with urllib.request.urlopen(url, timeout=3) as resp:
+                    if resp.status == 200:
+                        return True
+            except Exception:
+                pass
         time.sleep(1.0)
     return False
+
+
+def build_metal4_cmd(args: argparse.Namespace) -> list[str]:
+    m4_bin = Path(os.environ.get("QWEN4_METAL4_BIN") or DEFAULT_METAL4_BIN)
+    if not m4_bin.exists():
+        raise FileNotFoundError(
+            f"qwen4-metal4 binary not found: {m4_bin}\n"
+            f"Build with:\n"
+            f"  cmake -S metal4_engine -B metal4_engine/build -DCMAKE_BUILD_TYPE=Release && "
+            f"cmake --build metal4_engine/build -j --target qwen4-metal4"
+        )
+    model_dir = Path(args.metal4_model)
+    if not model_dir.exists():
+        raise FileNotFoundError(
+            f"Metal 4 model directory not found: {model_dir}\n"
+            f"Download with:\n"
+            f"  hf download mlx-community/Qwen4-35B-A3B-4bit --local-dir \"{model_dir}\""
+        )
+    kv_bits = "8"
+    if args.kv_cache == "f16":
+        kv_bits = "16"
+    elif args.kv_cache == "q4_0":
+        kv_bits = "4"
+
+    cmd = [
+        str(m4_bin), "serve", str(model_dir),
+        "--host", args.host,
+        "--port", str(args.port),
+        "--kv-bits", kv_bits,
+    ]
+    if args.no_dflash or args.spec_type == "none":
+        cmd += ["--no-dflash", "--mtp", "off"]
+    else:
+        df_dir = Path(args.dflash_model) if args.dflash_model else DEFAULT_DFLASH2_DIR
+        if df_dir.exists():
+            cmd += ["--dflash", str(df_dir)]
+        else:
+            print(f"[warn] DFlash2 drafter not found at {df_dir}; starting plain Metal 4 decode.", file=sys.stderr)
+            cmd += ["--no-dflash", "--mtp", "off"]
+    return cmd
 
 
 def build_llamacpp_cmd(args: argparse.Namespace, rec: dict, model_path: Path) -> list[str]:
@@ -148,7 +192,9 @@ def build_llamacpp_cmd(args: argparse.Namespace, rec: dict, model_path: Path) ->
 def main() -> None:
     ap = argparse.ArgumentParser(description="Launch Qwen4-35B-A3B inference server on Apple Silicon")
     ap.add_argument("--mode", choices=["quality", "balanced", "fast"], default="balanced")
-    ap.add_argument("--engine", choices=["llamacpp", "mlx"], default="llamacpp")
+    ap.add_argument("--engine", choices=["metal4", "llamacpp", "mlx"], default="metal4")
+    ap.add_argument("--metal4-model", type=str, default=str(DEFAULT_METAL4_MODEL_DIR), help="4-bit MLX affine model dir for --engine metal4")
+    ap.add_argument("--no-dflash", action="store_true", help="Disable DFlash2 speculative decoding (--engine metal4)")
     ap.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR)
     ap.add_argument("--quant", type=str, default=None, help="Override quant tier (e.g. UD-Q8_K_XL, UD-Q6_K_XL, UD-Q4_K_XL)")
     ap.add_argument("--host", default="127.0.0.1")
@@ -185,7 +231,9 @@ def main() -> None:
     rec = recommend_profile(hw, mode=args.mode)
     quant = args.quant or rec["quant"]
 
-    if args.engine == "mlx":
+    if args.engine == "metal4":
+        cmd = build_metal4_cmd(args)
+    elif args.engine == "mlx":
         repo_root = Path(__file__).resolve().parent.parent
         venv_py = repo_root / ".venv" / "bin" / "python"
         py_bin = str(venv_py) if venv_py.exists() else sys.executable

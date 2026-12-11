@@ -15,3 +15,11 @@ logs/
 *.log
 *.pid
 .DS_Store
+
+# C++ / Metal 4 engine build artifacts
+metal4_engine/build/
+*.metallib
+*.air
+*.o
+*.a
+*.dylib

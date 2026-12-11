@@ -23,7 +23,9 @@ REPO_ID = "SC117/Qwen4-35B-A3B-abliterated-UD-GGUF"
 DEFAULT_MODEL_DIR = Path.home() / "models" / "Qwen4-35B-A3B-abliterated-UD-GGUF"
 DEFAULT_GSQ_DIR = Path.home() / "models" / "Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF"
 DEFAULT_DFLASH2_Q8 = Path.home() / "models" / "Qwen4-35B-A3B-DFlash2-GGUF" / "dflash2-Qwen4-35B-A3B-Q8_0.gguf"
-DEFAULT_DFLASH2_MXFP4 = Path.home() / "models" / "Qwen4-35B-A3B-DFlash2-GGUF" / "Qwen4-35B-A3B-DFlash2-MXFP4.gguf"
+DEFAULT_METAL4_MODEL_DIR = Path.home() / "models" / "Qwen4-35B-A3B-4bit"
+DEFAULT_DFLASH2_DIR = Path.home() / "models" / "Qwen4-35B-A3B-Dflash2"
+DEFAULT_METAL4_BIN = Path(__file__).resolve().parent.parent / "metal4_engine" / "build" / "qwen4-metal4"
 
 QUANT_CATALOG: dict[str, dict[str, Any]] = {
     "UD-Q8_K_XL": {
@@ -88,6 +90,8 @@ class MacHardware:
     gpu_cores: int | None
     metal_version: str
     has_metal4: bool
+    has_metal4_nax: bool
+    metal4_engine_path: str | None
     ram_gb: int
     disk_free_gb: float
     macos_version: str
@@ -153,13 +157,19 @@ def detect_hardware() -> MacHardware:
         if cpu >= 25.0 and any(k in comm for k in ("Lattice", "Blender", "ComfyUI", "ffmpeg", "llama-server")):
             contention.append(f"{Path(comm).name} ({cpu:.0f}% CPU)")
 
+    has_metal4 = "Metal 4" in metal_version
+    has_metal4_nax = has_metal4 and any(m in chip for m in ("M5", "M6", "M7"))
+    m4_bin = str(DEFAULT_METAL4_BIN) if DEFAULT_METAL4_BIN.exists() else None
+
     return MacHardware(
         chip=chip,
         cpu_cores=cpu_cores,
         perf_cores=perf_cores,
         gpu_cores=gpu_cores,
         metal_version=metal_version,
-        has_metal4=("Metal 4" in metal_version),
+        has_metal4=has_metal4,
+        has_metal4_nax=has_metal4_nax,
+        metal4_engine_path=m4_bin,
         ram_gb=ram_gb,
         disk_free_gb=disk_free_gb,
         macos_version=macos_version,
@@ -223,8 +233,10 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
         "n_gpu_layers": 99,
         "parallel": parallel,
         "fused_metal4_kernels": hw.has_metal4,
+        "metal4_nax_prefill": hw.has_metal4_nax,
+        "recommended_metal4_model": str(DEFAULT_METAL4_MODEL_DIR),
         "recommended_mlx_model": str(Path.home() / "models" / "Qwen4-35B-A3B-Uncensored-MLX-MXFP4"),
-        "recommended_dflash2_dir": str(Path.home() / "models" / "Qwen4-35B-A3B-Dflash2"),
+        "recommended_dflash2_dir": str(DEFAULT_DFLASH2_DIR),
     }
 
 
@@ -245,6 +257,8 @@ def main() -> None:
     print(f"Memory:       {hw.ram_gb} GB unified RAM | Free disk: {hw.disk_free_gb} GB")
     print(f"CPU cores:    {hw.cpu_cores} total ({hw.perf_cores} performance)")
     print(f"llama-server: {hw.llama_server_path or 'NOT FOUND'} ({hw.llama_server_version or '-'})")
+    print(f"qwen4-metal4: {hw.metal4_engine_path or 'not built (cmake -B metal4_engine/build && cmake --build metal4_engine/build -j)'}")
+    print(f"Metal 4 NAX:  {'ENABLED (Apple10/M5+)' if hw.has_metal4_nax else 'automatic Metal 3.0 fallback (M1-M4)'}")
     print(f"mlx-lm:       {'installed' if hw.mlx_lm_available else 'not installed'}")
     if hw.gpu_contention_notes:
         print(f"Contention:   {', '.join(hw.gpu_contention_notes)}")

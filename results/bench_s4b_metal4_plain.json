@@ -1,0 +1,131 @@
+{
+  "name": "s4b_metal4_plain",
+  "notes": "qwen4-metal4 Stage 4B (double-buffered Metal 4.0 NAX MoE/HC/Dense prefill + FC_ALIGNED16 decode), Qwen4-35B-A3B-4bit, KV8",
+  "timestamp": "2026-12-11T14:07:06-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 182.18,
+    "warm_ttft_ms": 67.0,
+    "prefill_4k_tps": 2618.93,
+    "prefill_4k_ttft_ms": 1523.9,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 2430.64,
+    "prefill_12k_ttft_ms": 4931.2,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 163.39,
+    "concurrent_4x_wall_s": 4.9,
+    "peak_rss_gb": 2.63,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 75.1,
+        "total_s": 1.48,
+        "decode_tps": 182.18,
+        "prompt_tps": 812.4,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# LRU Cache Implementation\n\n## Approach\n\n- **Hash Map** (`dict`) for O(1) key \u2192 node lookup\n- **Doubly Linked List** to "
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 67.0,
+        "total_s": 1.441,
+        "decode_tps": 186.38,
+        "prompt_tps": 820.9,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "The interaction between Mixture-of-Experts (MoE) routing, KV-cache quantization, and Multi-Token Prediction (MTP) specul"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 66.6,
+        "total_s": 1.518,
+        "decode_tps": 176.44,
+        "prompt_tps": 780.77,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 1523.9,
+      "total_s": 1.703,
+      "decode_tps": 178.26,
+      "prompt_tps": 2618.93,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "The telemetry log is synthetic/templated (all 48 sections share identical boilerplate with only numeric values cycling i"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 4931.2,
+      "total_s": 5.115,
+      "decode_tps": 174.42,
+      "prompt_tps": 2430.64,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "* **Queue Wait Time Saturation:** Queue wait times cycle through a fixed set of values (12, 19, 26, 3"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 55.3,
+        "total_s": 1.139,
+        "decode_tps": 184.52,
+        "prompt_tps": 722.86,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## 1. Conceptual Foundation\n\nA ring buffer (circular buffer) is a fixed-size data struc"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 2372.5,
+        "total_s": 3.614,
+        "decode_tps": 161.12,
+        "prompt_tps": 16.86,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction and Context\n\nFlash Attention is an algorithm that rewrites a"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 1193.5,
+        "total_s": 2.308,
+        "decode_tps": 179.5,
+        "prompt_tps": 34.35,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. Overview\n\nA **page split** is one of the most critical operations in a B"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 3685.7,
+        "total_s": 4.882,
+        "decode_tps": 167.15,
+        "prompt_tps": 10.58,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Problem Setup\n\nConsider matrices **A** \u2208 \u211d^(m\u00d7n) and **B** \u2208 \u211d^(n\u00d7"
+      }
+    ]
+  }
+}
