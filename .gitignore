@@ -1,0 +1,17 @@
+# Local model weights & caches
+models/
+*.gguf
+*.bin
+*.safetensors
+
+# Python & virtualenvs
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime logs & pids
+logs/
+*.log
+*.pid
+.DS_Store
