@@ -95,6 +95,15 @@ struct Core {
     bool m4_moe_nax_active = false;
     uint32_t gut_bn = MOE_GU_BN;
     uint32_t dnt_bn = MOE_DN_BN;
+    // Stage 5 Lever 3: Mixed-precision 3-bit routed MoE pipelines (Q3 routed + Q4 shared).
+    bool q3_ready = false;
+    bool q3_nax_active = false;
+    id<MTLComputePipelineState> f_q3_gu1 = nil, f_q3_gu = nil;
+    id<MTLComputePipelineState> f_q3_dn1[2] = {}, f_q3_dn[2] = {};
+    id<MTLComputePipelineState> pso_q3_gu1[2] = {}, pso_q3_dn1[2] = {};
+    id<MTLComputePipelineState> pso_q3_guv[2] = {}, pso_q3_dnv[2] = {};
+    id<MTLComputePipelineState> pso_q3_gut64[2] = {}, pso_q3_dnt64[2] = {};
+    id<MTLComputePipelineState> pso_q3_gut32[2] = {}, pso_q3_dnt32[2] = {};
     // Its gate/up and down kernels: output rows per simdgroup and simdgroups per threadgroup.
     uint32_t gu_r = 1, gu_nsg = 8, dn_r = 4, dn_nsg = 2;
     uint32_t gu1_r = 1, gu1_nsg = 4, dn1_r = 2, dn1_nsg = 2;
@@ -275,6 +284,66 @@ struct Core {
                     }
                 }
             }
+
+            // Stage 5 Lever 3: Load mixed-precision 3-bit routed MoE pipelines (Metal 3.0 decode/fallback + Metal 4.0 NAX prefill).
+            id<MTLLibrary> q3_m3_lib = (id<MTLLibrary>)mi::MetalContext::load_embedded_library(dev, "tfc_moe_q3_m30.metallib");
+            if (q3_m3_lib != nil) {
+                try {
+                    auto mk_q3 = [&](id<MTLLibrary> lib, const char* tag, const std::string& fn,
+                                     bool a16_v, bool with_a16, bool with_hc, uint32_t imm_mask) -> id<MTLComputePipelineState> {
+                        std::vector<std::pair<uint32_t, uint32_t>> u32c = {
+                            {mi::fc::FC_DIM_D, shape.D},
+                            {mi::fc::FC_NUM_EXPERTS, shape.E},
+                            {mi::fc::FC_TOP_K, shape.K},
+                            {mi::fc::FC_DIM_INTER, shape.I},
+                        };
+                        if (with_hc) u32c.emplace_back(mi::fc::FC_HC_BRANCHES, d.HC);
+                        std::vector<std::pair<uint32_t, bool>> boolc;
+                        if (with_a16) boolc.emplace_back(mi::fc::FC_ALIGNED16, a16_v);
+                        return (id<MTLComputePipelineState>)mi::MetalContext::pipeline_fc_cached(
+                            dev, tag, lib, fn, u32c, boolc,
+                            mi::PipelineHints::immutable_buffers(imm_mask, /*tg_mult32=*/true));
+                    };
+                    f_q3_gu1 = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_gu_r1_nsg4", false, false, false, 0x3Fu);
+                    f_q3_gu  = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_gu_r1_nsg8", false, false, false, 0x3Fu);
+                    for (int al = 0; al < 2; ++al) {
+                        const bool a16_v = (al == 1);
+                        f_q3_dn1[al]     = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_dn_np" + std::to_string(dec_np1) + "_nsg2", a16_v, true, true, 0x3Fu);
+                        f_q3_dn[al]      = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_dn_np" + std::to_string(dec_np)  + "_nsg2", a16_v, true, true, 0x3Fu);
+                        pso_q3_gu1[al]   = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_gu1",       a16_v, true, false, 0xFFFu);
+                        pso_q3_dn1[al]   = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_dn1",       a16_v, true, false, 0x3Fu);
+                        pso_q3_guv[al]   = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_guv",       a16_v, true, false, 0xFFFu);
+                        pso_q3_dnv[al]   = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_dnv",       a16_v, true, false, 0x3Fu);
+                        pso_q3_gut64[al] = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_gut64_m3",  a16_v, true, false, 0xFFFu);
+                        pso_q3_dnt64[al] = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_dnt64_m3",  a16_v, true, false, 0x3Fu);
+                        pso_q3_gut32[al] = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_gut32_m3",  a16_v, true, false, 0xFFFu);
+                        pso_q3_dnt32[al] = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3_moe_dnt32_m3",  a16_v, true, false, 0x3Fu);
+                    }
+                    q3_ready = (f_q3_gu1 != nil && f_q3_gu != nil && f_q3_dn1[0] != nil && f_q3_dn1[1] != nil);
+                    if (q3_ready && is_apple10 && !disable_m4) {
+                        id<MTLLibrary> q3_m4_lib = (id<MTLLibrary>)mi::MetalContext::load_embedded_library(dev, "m4_moe_q3_m40.metallib");
+                        if (q3_m4_lib != nil) {
+                            id<MTLComputePipelineState> g64a = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_gut64_nax", true,  true, false, 0xFFFu);
+                            id<MTLComputePipelineState> g64u = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_gut64_nax", false, true, false, 0xFFFu);
+                            id<MTLComputePipelineState> d64a = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_dnt64_nax", true,  true, false, 0x3Fu);
+                            id<MTLComputePipelineState> d64u = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_dnt64_nax", false, true, false, 0x3Fu);
+                            id<MTLComputePipelineState> g32a = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_gut32_nax", true,  true, false, 0xFFFu);
+                            id<MTLComputePipelineState> g32u = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_gut32_nax", false, true, false, 0xFFFu);
+                            id<MTLComputePipelineState> d32a = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_dnt32_nax", true,  true, false, 0x3Fu);
+                            id<MTLComputePipelineState> d32u = mk_q3(q3_m4_lib, "m4_moe_q3", "m4_moe_q3_dnt32_nax", false, true, false, 0x3Fu);
+                            if (g64a && g64u && d64a && d64u && g32a && g32u && d32a && d32u) {
+                                pso_q3_gut64[1] = g64a; pso_q3_gut64[0] = g64u;
+                                pso_q3_dnt64[1] = d64a; pso_q3_dnt64[0] = d64u;
+                                pso_q3_gut32[1] = g32a; pso_q3_gut32[0] = g32u;
+                                pso_q3_dnt32[1] = d32a; pso_q3_dnt32[0] = d32u;
+                                q3_nax_active = true;
+                            }
+                        }
+                    }
+                } catch (const std::exception& ex) {
+                    std::fprintf(stderr, "[qwen4-metal4] Q3 MoE init failed (%s)\n", ex.what());
+                }
+            }
         }
         const size_t R = d.max_rows, K = d.K, slots_n = R * (K + 1);
         max_items = std::max(moe_max_items(shape, d.max_rows, MOE_BM), moe_max_items(shape, d.max_rows, MOE_BMV));
@@ -349,8 +418,11 @@ struct Core {
         auto b = [&](id<MTLBuffer> buf, NSUInteger i) { [enc setBuffer:buf offset:0 atIndex:i]; };
         auto pick = [&](int a16_role, bool aligned) { [enc setComputePipelineState:pso[aligned ? a16_role : a16_role + 1]]; };
         const MTLSize t128 = MTLSizeMake(128, 1, 1);
-        const bool gu_al = a16({&w.gate.w, &w.up.w, &w.sh_gate.w, &w.sh_up.w});
-        const bool dn_al = a16({&w.down.w, &w.sh_down.w});
+        const bool gu_q3 = (w.gate.bits == 3 && w.up.bits == 3 && q3_ready);
+        const bool dn_q3 = (w.down.bits == 3 && q3_ready);
+        const bool gu_al = gu_q3 ? a16({&w.sh_gate.w, &w.sh_up.w}) : a16({&w.gate.w, &w.up.w, &w.sh_gate.w, &w.sh_up.w});
+        const bool dn_al = dn_q3 ? a16({&w.sh_down.w}) : a16({&w.down.w, &w.sh_down.w});
+        const int gu_ai = gu_al ? 1 : 0, dn_ai = dn_al ? 1 : 0;
         // The 64-row path runs the shared expert (every token, slots S.., items listed here) on its own: from
         // kSharedEarlyRows rows its gate/up alongside the router and its down alongside the sort, below that with the
         // routed experts' gate/up and down.
@@ -358,7 +430,8 @@ struct Core {
         const bool sh_early = t64 && M >= kSharedEarlyRows;
         const size_t sh_it = size_t(sh_off[M]) * 16, sh_n = size_t(M) * 4;   // this M's items and count in the table
         auto shared_gu = [&]() {
-            pick(MOE_GUT64_A16, gu_al);
+            if (gu_q3) [enc setComputePipelineState:pso_q3_gut64[gu_ai]];
+            else pick(MOE_GUT64_A16, gu_al);
             q4(w.gate, 0); q4(w.up, 3); q4(w.sh_gate, 6); q4(w.sh_up, 9);
             [enc setBuffer:(id<MTLBuffer>)x offset:0 atIndex:12]; b(sorted, 13);
             [enc setBuffer:sh_items offset:sh_it atIndex:14]; [enc setBuffer:sh_nit offset:sh_n atIndex:15]; b(mid, 16);
@@ -366,7 +439,8 @@ struct Core {
             [enc dispatchThreadgroups:MTLSizeMake(d.I / 32, n_sh, 1) threadsPerThreadgroup:t128];
         };
         auto shared_dn = [&]() {
-            pick(MOE_DNT64_A16, dn_al);
+            if (dn_q3) [enc setComputePipelineState:pso_q3_dnt64[dn_ai]];
+            else pick(MOE_DNT64_A16, dn_al);
             q4(w.down, 0); q4(w.sh_down, 3);
             b(mid, 6); b(sorted, 7); [enc setBuffer:sh_items offset:sh_it atIndex:8]; [enc setBuffer:sh_nit offset:sh_n atIndex:9];
             b(slots, 10);
@@ -400,20 +474,23 @@ struct Core {
         barrier();
 
         if (decode) {
-            pick(MOE_GU1_A16, gu_al);
+            if (gu_q3) [enc setComputePipelineState:pso_q3_gu1[gu_ai]];
+            else pick(MOE_GU1_A16, gu_al);
             q4(w.gate, 0); q4(w.up, 3); q4(w.sh_gate, 6); q4(w.sh_up, 9);
             [enc setBuffer:(id<MTLBuffer>)x offset:0 atIndex:12]; b(idx, 13); b(mid, 14);
             [enc setBytes:&rt length:4 atIndex:15];
             [enc dispatchThreadgroups:MTLSizeMake(d.I / (4 * MOE_GU1_R), M * (K + 1), 1) threadsPerThreadgroup:t128];
             if (done()) return;
             barrier();
-            pick(MOE_DN1_A16, dn_al);
+            if (dn_q3) [enc setComputePipelineState:pso_q3_dn1[dn_ai]];
+            else pick(MOE_DN1_A16, dn_al);
             q4(w.down, 0); q4(w.sh_down, 3);
             b(mid, 6); b(idx, 7); b(wt, 8); b(sg, 9); [enc setBuffer:(id<MTLBuffer>)y offset:0 atIndex:10];
             [enc setBytes:&rt length:4 atIndex:11];
             const uint32_t rpp_dec = 32u / (d.I / 32u);
             const uint32_t dn1_r_eff = std::max(MOE_DN1_R, rpp_dec);
-            [enc dispatchThreadgroups:MTLSizeMake(d.D / (4u * dn1_r_eff), M, 1) threadsPerThreadgroup:t128];
+            const uint32_t dn1_gx = dn_q3 ? (d.D / 16u) : (d.D / (4u * dn1_r_eff));
+            [enc dispatchThreadgroups:MTLSizeMake(dn1_gx, M, 1) threadsPerThreadgroup:t128];
             return;
         }
         // Bucket the slots by expert (work items of up to 32 rows for the tiled path, 8 for the grouped GEMV path; for the
@@ -430,34 +507,41 @@ struct Core {
         // Grid bound on the work items; threadgroups past the sort's count return at once. The two lists of the 64-row
         // path write different rows of mid and slots, so their dispatches overlap.
         const uint32_t n_items = moe_max_items(shape, M, gv ? MOE_BMV : (t64 ? MOE_BM64 : MOE_BM));
-        pick(gv ? MOE_GUV_A16 : (t64 ? MOE_GUT64_A16 : MOE_GUT_A16), gu_al);
+        const uint32_t eff_gut_bn = gu_q3 ? 32u : gut_bn;
+        const uint32_t eff_dnt_bn = dn_q3 ? 64u : dnt_bn;
+        if (gu_q3) [enc setComputePipelineState:gv ? pso_q3_guv[gu_ai] : (t64 ? pso_q3_gut64[gu_ai] : pso_q3_gut32[gu_ai])];
+        else pick(gv ? MOE_GUV_A16 : (t64 ? MOE_GUT64_A16 : MOE_GUT_A16), gu_al);
         q4(w.gate, 0); q4(w.up, 3); q4(w.sh_gate, 6); q4(w.sh_up, 9);
         [enc setBuffer:(id<MTLBuffer>)x offset:0 atIndex:12]; b(sorted, 13); b(items, 14); b(nitems, 15); b(mid, 16);
         [enc setBytes:&rt length:4 atIndex:17];
-        [enc dispatchThreadgroups:MTLSizeMake(gv ? d.I / (4 * MOE_GUV_R) : (t64 ? d.I / 32 : d.I / gut_bn), n_items, 1)
+        [enc dispatchThreadgroups:MTLSizeMake(gv ? d.I / (4 * MOE_GUV_R) : (t64 ? d.I / 32 : d.I / eff_gut_bn), n_items, 1)
             threadsPerThreadgroup:t128];
         if (t64) {
-            pick(MOE_GUT_A16, gu_al);
+            if (gu_q3) [enc setComputePipelineState:pso_q3_gut32[gu_ai]];
+            else pick(MOE_GUT_A16, gu_al);
             [enc setBuffer:items offset:small_items * 16 atIndex:14];
             [enc setBuffer:nitems offset:4 atIndex:15];
-            [enc dispatchThreadgroups:MTLSizeMake(d.I / gut_bn, d.E + 1, 1) threadsPerThreadgroup:t128];
+            [enc dispatchThreadgroups:MTLSizeMake(d.I / eff_gut_bn, d.E + 1, 1) threadsPerThreadgroup:t128];
             if (!sh_early) shared_gu();
         }
         if (done()) return;
         barrier();
-        pick(gv ? MOE_DNV_A16 : (t64 ? MOE_DNT64_A16 : MOE_DNT_A16), dn_al);
+        if (dn_q3) [enc setComputePipelineState:gv ? pso_q3_dnv[dn_ai] : (t64 ? pso_q3_dnt64[dn_ai] : pso_q3_dnt32[dn_ai])];
+        else pick(gv ? MOE_DNV_A16 : (t64 ? MOE_DNT64_A16 : MOE_DNT_A16), dn_al);
         q4(w.down, 0); q4(w.sh_down, 3);
         b(mid, 6); b(sorted, 7); b(items, 8); b(nitems, 9); b(slots, 10);
         [enc setBytes:&rt length:4 atIndex:11];
         const uint32_t rpp_gv = 32u / (d.I / 32u);
         const uint32_t dnv_r_eff = std::max(MOE_DNV_R, rpp_gv);
-        [enc dispatchThreadgroups:MTLSizeMake(gv ? d.D / (4u * dnv_r_eff) : (t64 ? d.D / 64 : d.D / dnt_bn), n_items, 1)
+        const uint32_t dnv_gx = dn_q3 ? (d.D / 16u) : (d.D / (4u * dnv_r_eff));
+        [enc dispatchThreadgroups:MTLSizeMake(gv ? dnv_gx : (t64 ? d.D / 64 : d.D / eff_dnt_bn), n_items, 1)
             threadsPerThreadgroup:t128];
         if (t64) {
-            pick(MOE_DNT_A16, dn_al);
+            if (dn_q3) [enc setComputePipelineState:pso_q3_dnt32[dn_ai]];
+            else pick(MOE_DNT_A16, dn_al);
             [enc setBuffer:items offset:small_items * 16 atIndex:8];
             [enc setBuffer:nitems offset:4 atIndex:9];
-            [enc dispatchThreadgroups:MTLSizeMake(d.D / dnt_bn, d.E + 1, 1) threadsPerThreadgroup:t128];
+            [enc dispatchThreadgroups:MTLSizeMake(d.D / eff_dnt_bn, d.E + 1, 1) threadsPerThreadgroup:t128];
             if (!sh_early) shared_dn();
         }
         if (done()) return;
@@ -506,28 +590,36 @@ struct Core {
         barrier();
 
         // Routed gate/up (64-row + 32-row small list).
+        const bool gu_q3 = (w.gate.bits == 3 && w.up.bits == 3 && q3_ready);
+        const bool dn_q3 = (w.down.bits == 3 && q3_ready);
+        const int gu_ai = (gu_q3 ? a16({&w.sh_gate.w, &w.sh_up.w}) : gu_al) ? 1 : 0;
+        const int dn_ai = (dn_q3 ? a16({&w.sh_down.w}) : dn_al) ? 1 : 0;
         const uint32_t n_items = moe_max_items(shape, M, MOE_BM64);
-        pick(MOE_GUT64_A16, gu_al);
+        if (gu_q3) [enc setComputePipelineState:pso_q3_gut64[gu_ai]];
+        else pick(MOE_GUT64_A16, gu_al);
         q4(w.gate, 0); q4(w.up, 3); q4(w.sh_gate, 6); q4(w.sh_up, 9);
         [enc setBuffer:(id<MTLBuffer>)x offset:0 atIndex:12]; b(sorted, 13); b(items, 14); b(nitems, 15); b(mid, 16);
         [enc setBytes:&rt length:4 atIndex:17];
         [enc dispatchThreadgroups:MTLSizeMake(d.I / 32, n_items, 1) threadsPerThreadgroup:t128];
-        pick(MOE_GUT_A16, gu_al);
+        if (gu_q3) [enc setComputePipelineState:pso_q3_gut32[gu_ai]];
+        else pick(MOE_GUT_A16, gu_al);
         [enc setBuffer:items offset:small_items * 16 atIndex:14];
         [enc setBuffer:nitems offset:4 atIndex:15];
-        [enc dispatchThreadgroups:MTLSizeMake(d.I / gut_bn, d.E + 1, 1) threadsPerThreadgroup:t128];
+        [enc dispatchThreadgroups:MTLSizeMake(d.I / (gu_q3 ? 32u : gut_bn), d.E + 1, 1) threadsPerThreadgroup:t128];
         barrier();
 
         // Routed down (64-row + 32-row small list -> slots[0..M*K)).
-        pick(MOE_DNT64_A16, dn_al);
+        if (dn_q3) [enc setComputePipelineState:pso_q3_dnt64[dn_ai]];
+        else pick(MOE_DNT64_A16, dn_al);
         q4(w.down, 0); q4(w.sh_down, 3);
         b(mid, 6); b(sorted, 7); b(items, 8); b(nitems, 9); b(slots, 10);
         [enc setBytes:&rt length:4 atIndex:11];
         [enc dispatchThreadgroups:MTLSizeMake(d.D / 64, n_items, 1) threadsPerThreadgroup:t128];
-        pick(MOE_DNT_A16, dn_al);
+        if (dn_q3) [enc setComputePipelineState:pso_q3_dnt32[dn_ai]];
+        else pick(MOE_DNT_A16, dn_al);
         [enc setBuffer:items offset:small_items * 16 atIndex:8];
         [enc setBuffer:nitems offset:4 atIndex:9];
-        [enc dispatchThreadgroups:MTLSizeMake(d.D / dnt_bn, d.E + 1, 1) threadsPerThreadgroup:t128];
+        [enc dispatchThreadgroups:MTLSizeMake(d.D / (dn_q3 ? 64u : dnt_bn), d.E + 1, 1) threadsPerThreadgroup:t128];
     }
 
     void encode_reduce(id<MTLComputeCommandEncoder> enc, id y, uint32_t M) {
@@ -551,9 +643,11 @@ struct Core {
         check_weights(w);
         const uint32_t rt = M, K = d.K;
         mi::ComputePass pass(enc, enc.dispatchType == MTLDispatchTypeConcurrent);
-        const int r_al  = a16({&w.router, &w.sh_router.w, &w.sh_gate.w, &w.sh_up.w}) ? 1 : 0;
-        const int gu_al = a16({&w.gate.w, &w.up.w}) ? 1 : 0;
-        const int dn_al = a16({&w.down.w, &w.sh_down.w}) ? 1 : 0;
+        const bool gu_q3 = (w.gate.bits == 3 && w.up.bits == 3 && q3_ready);
+        const bool dn_q3 = (w.down.bits == 3 && q3_ready);
+        const int r_al   = a16({&w.router, &w.sh_router.w, &w.sh_gate.w, &w.sh_up.w}) ? 1 : 0;
+        const int gu_al  = a16({&w.gate.w, &w.up.w}) ? 1 : 0;
+        const int dn_al  = dn_q3 ? (a16({&w.sh_down.w}) ? 1 : 0) : (a16({&w.down.w, &w.sh_down.w}) ? 1 : 0);
         if (M == 1u) {
             pass.set_pipeline(f_router1[r_al]);
             pass.bind_buffers({w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
@@ -564,16 +658,31 @@ struct Core {
             pass.bind_buffers({logits, idx, wt});
             pass.dispatch(MTLSizeMake(1, 1, 1), MTLSizeMake(32, 1, 1));
             pass.barrier();
-            pass.set_pipeline(f_gu1[gu_al]);
-            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-            pass.set_bytes(rt, 9);
-            pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+            if (gu_q3) {
+                pass.set_pipeline(f_q3_gu1);
+                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+                pass.set_bytes(rt, 9);
+                pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+            } else {
+                pass.set_pipeline(f_gu1[gu_al]);
+                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+                pass.set_bytes(rt, 9);
+                pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+            }
             pass.barrier();
-            pass.set_pipeline(f_dn1[dn_al]);
-            pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
-            pass.set_bytes(rt, 11);
-            pass.bind_buffers({h, inject}, 12);
-            pass.dispatch(MTLSizeMake(d.D / (dn1_nsg * dn1_r), 1, 1), MTLSizeMake(32 * dn1_nsg, 1, 1));
+            if (dn_q3) {
+                pass.set_pipeline(f_q3_dn1[dn_al]);
+                pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
+                pass.set_bytes(rt, 11);
+                pass.bind_buffers({h, inject}, 12);
+                pass.dispatch(MTLSizeMake(d.D / (dn1_nsg * dn1_r), 1, 1), MTLSizeMake(32 * dn1_nsg, 1, 1));
+            } else {
+                pass.set_pipeline(f_dn1[dn_al]);
+                pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
+                pass.set_bytes(rt, 11);
+                pass.bind_buffers({h, inject}, 12);
+                pass.dispatch(MTLSizeMake(d.D / (dn1_nsg * dn1_r), 1, 1), MTLSizeMake(32 * dn1_nsg, 1, 1));
+            }
             return true;
         }
         if (M >= 3u && f_router_nb[r_al] != nil) {
@@ -596,16 +705,31 @@ struct Core {
         pass.bind_buffers({logits, idx, wt});
         pass.dispatch(MTLSizeMake(M, 1, 1), MTLSizeMake(32, 1, 1));
         pass.barrier();
-        pass.set_pipeline(f_gu[gu_al]);
-        pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-        pass.set_bytes(rt, 9);
-        pass.dispatch(MTLSizeMake(d.I / (gu_nsg * gu_r), M * K, 1), MTLSizeMake(32 * gu_nsg, 1, 1));
+        if (gu_q3) {
+            pass.set_pipeline(f_q3_gu);
+            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+            pass.set_bytes(rt, 9);
+            pass.dispatch(MTLSizeMake(d.I / 8u, M * K, 1), MTLSizeMake(256, 1, 1));
+        } else {
+            pass.set_pipeline(f_gu[gu_al]);
+            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+            pass.set_bytes(rt, 9);
+            pass.dispatch(MTLSizeMake(d.I / (gu_nsg * gu_r), M * K, 1), MTLSizeMake(32 * gu_nsg, 1, 1));
+        }
         pass.barrier();
-        pass.set_pipeline(f_dn[dn_al]);
-        pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
-        pass.set_bytes(rt, 11);
-        pass.bind_buffers({h, inject}, 12);
-        pass.dispatch(MTLSizeMake(d.D / (dn_nsg * dn_r), M, 1), MTLSizeMake(32 * dn_nsg, 1, 1));
+        if (dn_q3) {
+            pass.set_pipeline(f_q3_dn[dn_al]);
+            pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
+            pass.set_bytes(rt, 11);
+            pass.bind_buffers({h, inject}, 12);
+            pass.dispatch(MTLSizeMake(d.D / (dn_nsg * dn_r), M, 1), MTLSizeMake(32 * dn_nsg, 1, 1));
+        } else {
+            pass.set_pipeline(f_dn[dn_al]);
+            pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
+            pass.set_bytes(rt, 11);
+            pass.bind_buffers({h, inject}, 12);
+            pass.dispatch(MTLSizeMake(d.D / (dn_nsg * dn_r), M, 1), MTLSizeMake(32 * dn_nsg, 1, 1));
+        }
         return true;
     }
 };

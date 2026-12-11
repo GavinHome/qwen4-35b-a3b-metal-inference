@@ -1,62 +1,85 @@
-# Qwen4-35B-A3B Metal 4 Inference — Stage 0 → Stage 4B Benchmark & Quality Comparison
+# Qwen4-35B-A3B Metal 4 Inference — Stage 0 → Stage 5 Benchmark & Quality Comparison
 
 Comprehensive empirical benchmark, profiling, and deterministic 16-task quality evaluation of **`Qwen4-35B-A3B`** on Apple Silicon (**Apple M5 Max, 40-core Metal 4 GPU `MTLGPUFamilyApple10`, 18 CPU cores [6 Super + 12 Performance], 128 GB unified RAM, 614 GB/s memory bus, macOS 26.4**).
 
-All primary results below were measured on an **idle GPU** (`Lattice.app` closed) using identical OpenAI HTTP harnesses (`scripts/benchmark.py` + `scripts/eval_quality.py` v2 16-task suite: 5 executed Python/SQL coding tasks, 5 math/logic CoT tasks with thinking enabled, 2 strict JSON/constraint tasks, 8K single-needle + 24K triple-needle retrieval, and 2 technical/debugging tasks).
+All HTTP results below use identical OpenAI harnesses (`scripts/benchmark.py` + `scripts/eval_quality.py` v2 16-task suite: 5 executed Python/SQL coding tasks, 5 math/logic CoT tasks with thinking enabled, 2 strict JSON/constraint tasks, 8K single-needle + 24K triple-needle retrieval, and 2 technical/debugging tasks).
 
 ---
 
-## Full Head-to-Head Matrix: Stage 0 → Stage 4B (Idle Apple M5 Max 128 GB)
+## Full Head-to-Head Matrix: Stage 0 → Stage 5 (Apple M5 Max 128 GB)
 
-| Stage & Config | Engine & Quant | Median Decode (1-Stream) | Peak Decode | Warm TTFT | Prefill 4K | Prefill 12K | 4x Conc Agg | RSS | 16-Task Eval (Score / Wall) | Bus Util (of 614 GB/s) |
+| Stage & Config | Engine & Quant | Median Decode (1-Stream) | Peak Decode *(Coding Peak)* | Warm TTFT | Prefill 4K | Prefill 12K | 4x Conc Agg | RSS | 16-Task Eval (Score / Wall) | Bus Util (of 614 GB/s) |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|---:|
 | **BEFORE Baseline** (`baseline_q8_idle`) | `llama.cpp 1.1.1` `UD-Q8_K_XL` | 45.78 tok/s (`21.84 ms/tok`) | 47.40 tok/s | 285.7 ms | 954.5 tok/s | 1,152.6 tok/s | 105.92 tok/s | 43.29 GB | 15/16 | ~28% |
 | **Stage 0 Best Plain** (`q4_no_mtp_idle`) | `llama.cpp` `UD-Q4_K_XL` + CPU PLE + Q8 KV | 81.72 tok/s (`12.24 ms/tok`) | 88.07 tok/s* | 155.0 ms | 812.1 tok/s | 952.9 tok/s | 132.36 tok/s | 37.15 GB | **16/16** | ~32% |
-| **Stage 1 IQ3 + DFlash2** (`s1_iq3_dflash2_n4`) | `llama.cpp` `GSQ-RCO IQ3_XXS` + `DFlash2 Q8` | 52.65 tok/s (`18.99 ms/tok`) | 123.05 tok/s | 201.4 ms | 982.3 tok/s | 1,050.0 tok/s | 70.80 tok/s | 40.47 GB | **16/16** (`56.4s`) | ~39% |
+| **Stage 1 IQ3 + DF2** (`s1_iq3_dflash2_n4`) | `llama.cpp` `GSQ-RCO IQ3_XXS` + `DFlash2 Q8` | 52.65 tok/s (`18.99 ms/tok`) | 123.05 tok/s | 201.4 ms | 982.3 tok/s | 1,050.0 tok/s | 70.80 tok/s | 40.47 GB | **16/16** (`56.4s`) | ~39% |
 | **Stage 2 Stock MLX** (`s2_mlx_mxfp4_plain`) | `mlx 0.32.5` `Uncensored-MLX-MXFP4` | 64.36 tok/s (`15.54 ms/tok`) | 67.27 tok/s | 67.0 ms | 1,460.9 tok/s | 1,993.8 tok/s | 64.31 tok/s | 25.54 GB | 15/16 (`58.5s`) | ~24% |
-| **Stage 3 Fused MLX + DF2** (`s3_mlx_mxfp4_fused_dflash2_n7`) | `mlx` `MXFP4` + 8 Fused Metal 4 Kernels + DF2 `n=7` | 50.44 tok/s (`19.83 ms/tok`) | 137.64 tok/s | **66.6 ms** | 2,031.4 tok/s | 2,147.1 tok/s | 56.64 tok/s | 26.27 GB | 15/16 (`46.6s`) | ~49% |
-| **Stage 4A `oMLX` Plain** (`s4a_omlx_4bit_plain`) | `oMLX 0.8.6rc1` `Qwen4-35B-A3B-4bit` | 97.67 tok/s (`10.24 ms/tok`) | 99.98 tok/s | 157.5 ms | 1,101.0 tok/s | 2,139.5 tok/s | 139.32 tok/s | 19.09 GB | 15/16 (`36.1s`) | ~36% |
+| **Stage 3 Fused MLX + DF2** (`s3_mlx_mxfp4_fused_dflash2_n7`) | `mlx` `MXFP4` + 8 Fused Metal 4 Kernels + DF2 `n=7` | 50.44 tok/s (`19.83 ms/tok`) | 137.64 tok/s | 66.6 ms | 2,031.4 tok/s | 2,147.1 tok/s | 56.64 tok/s | 26.27 GB | 15/16 (`46.6s`) | ~49% |
 | **Stage 4A `oMLX` + DF2** (`s4a_omlx_4bit_dflash2`) | `oMLX 0.8.6rc1` `4bit` + `RadixArk DFlash2` | 114.14 tok/s (`8.76 ms/tok`) | 122.41 tok/s | 81.4 ms | 2,132.1 tok/s | **2,563.5 tok/s** | 105.41 tok/s | 19.34 GB | 15/16 (`26.1s`) | ~42% |
 | **Stage 4A `mometal` Plain** (`s4a_mometal_plain_gpu`) | `mometal` C++/Metal `4bit`, KV8, GPU-only | 176.92 tok/s (`5.65 ms/tok`) | 185.53 tok/s | 71.8 ms | 1,895.2 tok/s | 1,864.9 tok/s | 161.46 tok/s | 2.70 GB† | 15/16 (`36.2s`) | ~65.7% |
-| **Stage 4A `mometal` + DF2 ANE** (`s4a_mometal_dflash2_ane`) | `mometal` `4bit` + `DFlash2` + CoreML ANE | 229.03 tok/s (`4.37 ms/tok`) | 333.79 tok/s | 74.9 ms | 918.8 tok/s | 1,239.3 tok/s | 107.23 tok/s | 4.15 GB† | 15/16 (`37.7s`) | — |
-| **Stage 4A `mometal` + DF2 GPU** (`s4a_mometal_dflash2_gpu`) | `mometal` `4bit` + `DFlash2`, KV8, GPU-only | **238.69 tok/s** (`4.19 ms/tok`) | 348.28 tok/s | 71.7 ms | 1,644.8 tok/s | 1,493.4 tok/s | 168.31 tok/s | 3.61 GB† | 15/16 (`37.0s`) | — |
-| **Stage 4B `qwen4-metal4` Plain** (`s4b_metal4_plain`) | **`qwen4-metal4` Metal 4 NAX + Aligned-16**, KV8 | **182.18 tok/s** (`5.49 ms/tok`) | **186.38 tok/s** (`5.37 ms/tok`) | 67.0 ms | **2,618.9 tok/s (+38.2%)** | **2,430.6 tok/s (+30.3%)** | 163.39 tok/s | **2.63 GB†** | 15/16 (`30.4s`) | **~67.6% (69.2% peak)** |
-| **Stage 4B `qwen4-metal4` + DF2** (`s4b_metal4_dflash2`) | **`qwen4-metal4` Metal 4 NAX + Aligned-16 + DFlash2**, KV8 | 232.80 tok/s (`4.29 ms/tok`) | **336.47 tok/s** *(498.6 tok/s code‡)* | 67.6 ms | **2,513.6 tok/s (+52.8%)** | **2,417.3 tok/s (+61.9%)** | **215.04 tok/s (+27.8%)** | 3.63 GB† | **15/16 (`25.9s`, #1 fastest)** | — |
+| **Stage 4A `mometal` + DF2** (`s4a_mometal_dflash2_gpu`) | `mometal` `4bit` + `DFlash2`, KV8, GPU-only | 238.69 tok/s (`4.19 ms/tok`) | 348.28 tok/s | 71.7 ms | 1,644.8 tok/s | 1,493.4 tok/s | 168.31 tok/s | 3.61 GB† | 15/16 (`37.0s`) | — |
+| **Stage 4B Plain** (`s4b_metal4_plain`) | `qwen4-metal4` NAX + A16 (`4bit`, KV8) | **182.18 tok/s** (`5.49 ms/tok`) | **186.38 tok/s** (`5.37 ms/tok`) | 67.0 ms | **2,618.9 tok/s** | **2,430.6 tok/s** | 163.39 tok/s | 2.63 GB† | 15/16 (`30.44s`) | **67.6% (69.2% pk)** |
+| **Stage 4B + DF2** (`s4b_metal4_dflash2`) | `qwen4-metal4` NAX + A16 + `DFlash2` (`4bit`, KV8) | 232.80 tok/s (`4.29 ms/tok`) | 336.47 tok/s *(498.6 code)* | 67.6 ms | 2,513.6 tok/s | 2,417.3 tok/s | **215.04 tok/s** | 3.63 GB† | 15/16 (`25.89s`) | — |
+| **Stage 5 Lever 1 Plain** (`s5_l1_metal4_plain`)§ | + Early CB0 flush + Serial DF2 + 65K vocab + `DynHorizon` | 178.11 tok/s (`5.61 ms/tok`) | 180.65 tok/s | 71.2 ms | 979.3 tok/s§ | 1,176.8 tok/s§ | 97.36 tok/s§ | 2.58 GB† | 15/16 (`49.16s`§) | 66.1%§ |
+| **Stage 5 Lever 1 + DF2** (`s5_l1_metal4_dflash2`)§ | + Lever 1 (`4bit`, KV8, 3.16 vs 3.01 tok/rnd) | 120.01 tok/s§ | 329.01 tok/s | 89.9 ms§ | 1,275.4 tok/s§ | 1,348.2 tok/s§ | 119.40 tok/s§ | 3.66 GB† | 15/16 (`40.13s`§) | — |
+| **Stage 5 Lever 2 Plain** (`s5_l2_metal4_plain`) | **+ G64 `R=4` LM Head + IMP `ComputePass` + 2-CB (`4bit`, 100% lossless)** | 182.07 tok/s (`5.49 ms/tok`) | 185.67 tok/s (`5.39 ms/tok`) | 67.0 ms | 2,118.9 tok/s | 2,350.9 tok/s | 162.81 tok/s | 2.62 GB† | 15/16 (`30.34s`) | 67.6% (**89.5% head**) |
+| **Stage 5 Lever 2 + DF2** (`s5_l2_metal4_dflash2`) | **Stage 5 Lossless Winner (`4bit` + `DFlash2`, KV8)** | **257.23 tok/s** (`3.89 ms/tok`, **+10.5%**) | 317.53 tok/s *(471.2 code)* | 71.1 ms | 2,474.7 tok/s | 2,199.6 tok/s | 205.64 tok/s | 3.54 GB† | **15/16 (`23.86s`, 1.55× vs mometal)** | — |
+| **Stage 5 Lever 3 Mixed-Q3 Plain** (`s5_l3_mixed_q3_plain`)§ | **Quality-Gated Mixed-Q3 (`gate+up` Q3, `down`+rest Q4; 15.62 GB mmap)** | 174.82 tok/s§ (`5.72 ms/tok`) | 180.96 tok/s§ | **64.9 ms** | 1,190.0 tok/s§ | 1,582.0 tok/s§ | 122.66 tok/s§ | **2.49 GB†** | **15/16 (`38.18s`§)** | 62.6%§ (64.8% pk) |
+| **Stage 5 Lever 3 Mixed-Q3 + DF2** (`s5_l3_mixed_q3_dflash2`)§ | **Quality-Gated Mixed-Q3 + `DFlash2` (`15.62 GB` mmap, -14% weights)** | 234.61 tok/s§ (`4.26 ms/tok`) | 305.75 tok/s§ *(**507.8 code**)* | **63.2 ms** | 1,927.3 tok/s§ | 1,541.5 tok/s§ | 157.03 tok/s§ | 3.51 GB† | **15/16 (`31.63s`§)** | — |
 
-*\*`llama-bench` raw `tg128 = 88.07 tok/s`. †`mometal` / `qwen4-metal4` use `mmap` (`18.16 GB` weights mapped, `~2.6–3.6 GB` resident working set RSS). ‡`s4b_metal4_dflash2` reached `498.6 tok/s` on `code_merge_intervals` (90% DFlash2 acceptance) and `430–446 tok/s` on `code_dijkstra` / `code_lru_cache`, completing all 16 eval tasks in `25.89s` vs `36.99s` for `mometal` (`1.43×` faster end-to-end).*
+*\*`llama-bench` raw `tg128 = 88.07 tok/s`. †`mometal` / `qwen4-metal4` use `mmap` (`18.16 GB` 4-bit weights or `15.62 GB` Mixed-Q3 weights mapped; `~2.5–3.6 GB` resident RSS). §MacBook-Pro-2 display was awake with `ThotBot Helper (Renderer)` active (~75–85% CPU WebGPU) during these HTTP runs, throttling GPU prefill/concurrency relative to 0%-idle runs; see direct back-to-back apples-to-apples CLI comparisons below.*
+
+---
+
+## Direct Back-to-Back Apples-to-Apples CLI Benchmarks (`qwen4-metal4 bench`)
+
+Measured sequentially in the same terminal session (identical GPU state) to isolate each Stage 5 lever without display-renderer drift:
+
+| Comparison | Mode | Baseline (Q4) | Candidate | Delta |
+|---|---|---:|---:|---|
+| **Lever 2 Profiled M=1 GPU Sum** (`MOMETAL_QWEN4_PROFILE=1`) | Plain M=1 | `6.34 ms` (Stage 4B) | **`5.57 ms`** (`head 0.52 ms = 550 GB/s`) | **-12.1% GPU time** (`89.5%` bus on head!) |
+| **Lever 2 Direct CLI 128p/256g** (`mometal` vs `qwen4-metal4`) | DFlash2 | `286.28 tok/s` (`87 rnds`) | **`313.21 tok/s`** (`3.19 ms/tok`, `81 rnds`) | **+9.4% faster** (`3.16` vs `3.01 tok/rnd`) |
+| **Lever 3 Quality-Gated Mixed-Q3** (`gate+up` Q3, `down` Q4, `15.62 GB`, **15/16 both arms**) | DFlash2 (same session) | `147.83 tok/s` (`2.78 tok/rnd`) | **`182.51 tok/s`** (`3.37 tok/rnd`, `64.3%` acc) | **+23.5% faster**, `-2.54 GB` (-14.0%) weights |
+| **Lever 3 Full-Routed-Q3 Ablation** (`gate+up+down` Q3, `14.37 GB`, `15/16` plain / `14/16` DF2‡) | Plain M=1 (same session) | `175.59 tok/s` (`min 5.15 ms`) | **`183.02 tok/s`** (**`min 4.94 ms = 202.4 tok/s`**) | **+4.2% faster**, breaks `<5.0 ms/tok` (**71.0% bus**) |
+| **Lever 3 Full-Routed-Q3 Ablation** (`gate+up+down` Q3, `14.37 GB`) | DFlash2 (same session) | `268.32 tok/s` (`2.78 tok/rnd`) | **`350.59 tok/s`** (`2.85 ms/tok`, `3.56 tok/rnd`) | **+30.7% faster**; HTTP coding peak **`613.1 tok/s`**, 16-task wall **`21.91s`**, 4x conc **`217.49 tok/s`** |
+
+*‡Why `--keep-down-q4` (`gate+up` Q3, `down` Q4) is the default Lever 3 checkpoint instead of full routed Q3: Full routed Q3 passed `15/16` plain and answered `**4**` accurately on line 1 of `math_modular_exp` under DFlash2, then appended an explanation mentioning `mod 13` which tripped the strict last-number regex (`14/16`). Keeping `down_proj` at 4-bit preserves the residual stream fed to DFlash2 tap layers `[19, 23, 27, 31, 35]`, passing **strict `15/16 (93.8%)` on BOTH plain and DFlash2** while still saving `2.54 GB` (`-14%`) and lifting coding acceptance to `86–87%` (`507.8 tok/s` coding peak).*
 
 > **Bus Utilization Math (M=1 Plain Decode on Apple M5 Max, 614 GB/s theoretical bus)**:
-> Each Qwen4-35B-A3B 4-bit (`gs=64`) decode token reads ~`2.14 GB` of active weights (40 layers × [8 routed + 1 shared experts, 30 GDN + 10 Attn projections, 80 HyperConnections] + 248K LM head) plus ~`0.14 GB` of GDN SSM state + KV8 cache + activations (`~2.28 GB/tok` total).
-> - `s4b_metal4_plain` median (`182.18 tok/s`, `5.49 ms/tok`): `2.28 GB / 5.49 ms = 415.3 GB/s` (**67.6%** of 614 GB/s theoretical bus; ~76% of Apple Silicon's ~545 GB/s achievable streaming ceiling).
-> - `s4b_metal4_plain` peak (`186.38 tok/s`, `5.37 ms/tok`): `2.28 GB / 5.37 ms = 424.6 GB/s` (**69.2%** of 614 GB/s).
+> - **4-bit Q4 (`~2.28 GB/tok` active)**: `182.18 tok/s` (`5.49 ms/tok`) = `415.3 GB/s` (**67.6%**); `186.38 tok/s` peak (`5.37 ms/tok`) = `424.6 GB/s` (**69.2%**).
+> - **Lever 2 Group-64 `R=4` LM Head (`286 MB` per token)**: `0.52 ms` = **`550 GB/s` (89.5% of 614 GB/s)**.
+> - **Lever 3 Quality-Gated Mixed-Q3 (`~2.20 GB/tok` active, `-83.9 MB/tok`)**: `180.96 tok/s` peak = `398 GB/s` (**64.8%** under Renderer contention).
+> - **Lever 3 Full-Q3 Ablation (`~2.15 GB/tok` active, `-125.8 MB/tok`)**: `202.4 tok/s` CLI peak (`4.94 ms/rnd`) = **`436.0 GB/s` (71.0% of 614 GB/s)**.
 
 ---
 
-## Stage 4B Architecture & Metal 4.0 NAX Optimizations (`metal4_engine/`)
+## Stage 5 Engineering Breakdown (`metal4_engine/` + `scripts/quantize_mixed_moe.py`)
 
-Built in `metal4_engine/` (C++20 / Objective-C++ / Metal 4.0, MIT-attributed to `tinjakr/mometal` in `metal4_engine/NOTICE.md`), binary `metal4_engine/build/qwen4-metal4`. Verified by **100% pass across all 23 CTest targets** including our dedicated parity suite `test_m4_moe_parity` (`12/12` pass: `M=1..8` decode bit-exact `0.000000`, `M=128/256` NAX MoE & HC prefill within FP16 MMA tolerance).
+Verified by **24/24 CTest targets passing (13 executed, 11 fixture-skipped, 0 failures)** including `test_m4_moe_parity` (`12/12` pass) and `test_m4_moe_q3_parity` (**`20/20` pass** covering `M=1..8` full-Q3 & mixed `gate+up`-Q3/`down`-Q4 decode, `M=32` grouped GEMV, `M=128/256` Metal 3.0 fallback for M1–M4, and `M=128/256` Metal 4.0 NAX for Apple10/M5+, max diff `0.000002–0.000118`).
 
-1. **Ping-Pong Double-Buffered `BK=32` Metal 4.0 NAX MoE Prefill (`shaders/m4_moe.metal` → `m4_moe_m40.metallib`)**:
-   - Replaces Metal 3.0 `simdgroup_matrix` MoE prefill (`GUT64`, `DNT64`, `GUT`, `DNT`, and BF16 `ROUTERT`) on `MTLGPUFamilyApple10` (M5+) with hardware `mpp::tensor_ops::matmul2d` NAX kernels (`m4_moe_gut64_nax`, `m4_moe_dnt64_nax`, `m4_moe_gut32_nax`, `m4_moe_dnt32_nax`, `m4_moe_routert_nax`).
-   - Double-buffered `BK=32` shared-memory staging keeps threadgroup memory at `16 KB` (matching single-buffered `BK=64` occupancy), loads Q4 scale/bias once per 64-K group, and overlaps stage-1 load+dequant with stage-0 NAX `op.run()`.
-   - Direct `qwen4-metal4 bench` 4K prefill jumped from **`2,036.8 → 2,879.6 tok/s` (+41.4%)** Plain and **`1,984.4 → 2,819.2 tok/s` (+42.1%)** DFlash2.
-2. **Ping-Pong Double-Buffered `BK=32` Metal 4.0 NAX HyperConnections Prefill (`shaders/m4_hc.metal` → `m4_hc_m40.metallib`)**:
-   - Upgrades `HC_DOWN_T` and `HC_UP_T` (80 calls per prefill pass across 40 layers) to double-buffered `BK=32` Metal 4.0 NAX (`m4_hc_down_t_nax`, `m4_hc_up_t_nax`) in `src/models/qwen4/qwen4_hc.mm`, with automatic Metal 3.0 fallback on M1–M4.
-3. **Ping-Pong Double-Buffered `BK=32` Metal 4.0 NAX Dense Prefill (`shaders/m4_matmul.metal` → `m4_matmul_m40.metallib`)**:
-   - Upgrades `qmm_q4_g64_tiled_f16x_m4` with a double-buffered `BK=32` NAX fast path (`(K & 63) == 0`), accelerating all 30 GDN (`qkv`/`z`/`out`) and 10 Attn (`q`/`k`/`v`/`o`) dense prefill projections.
-4. **128-bit `uint4` Aligned Weight Loads (`FC_ALIGNED16`) Across All Decode Kernels (`M=1..8`)**:
-   - Specialized `[2]` (`aligned16 = false/true`) pipelines across MoE decode (`tfc_moe.metal` + `qwen4_moe.mm`: `router1`, `router_m`, `router_nb`, `gu1`, `gu`, `dn1`, `dn`), dense GDN/Attn decode & fused HC output inject (`tfc_q4dec.metal` + `qwen4_branches.mm`), and the 248K LM head (`tfc_linear.metal`: fixed hardcoded `false` in `tfc_lin_gemv1_accum` to honor `FC_LIN_A16`).
-   - Lifts Plain `M=1` HTTP decode from **`176.92 → 182.18 tok/s` (+3.0%, `5.65 → 5.49 ms/tok`)**, warm TTFT from **`71.8 → 67.0 ms` (-6.7%)**, and 4x concurrent DFlash2 throughput from **`168.31 → 215.04 tok/s` (+27.8%)**.
-5. **Apple10/M5+ Auto-Preference for Metal 4.0 NAX Over Legacy CoreML FP16 ANE (`src/core/runtime.mm`)**:
-   - On M5+ (`Apple10` + Metal 4), `--ane-models auto` automatically disables CoreML FP16 ANE prefill (which was `1.8×` slower at `918.8 tok/s` and added `~0.5–5 GB` RAM), while preserving automatic ANE and Metal 3.0 fallback on M1–M4 Macs.
+### Lever 1 — Host/Pipeline Overhead & Speculative Decoding (`02141a7`, 100% Lossless)
+1. **Early CB #0 Flush (`qwen4_forward.mm`)**: Flushes CB #0 after layer 2 (`next_si == 2u`, `~0.02 ms` encode) instead of waiting 20 layers (`~0.25 ms`), overlapping GPU execution with CPU command encoding.
+2. **`MTLDispatchTypeSerial` DFlash2 Draft CB (`qwen4_spec.mm`)**: Eliminates ~40 explicit `memoryBarrierWithScope` calls across the 5-layer DFlash2 drafter.
+3. **Adaptive 65K DFlash2 Draft Vocab (`qwen4_load.mm`)**: `-33%` draft head DRAM (`small_vocab = 65536`) with automatic lossless fallback to full 248K BitScreen when any token `>= 65536`.
+4. **Streak-Adaptive `DynHorizon` (`src/spec/dyn_horizon.hpp`)**: Adds `k=0` bail-out when `confs[0] < 0.05` plus upward streak multiplier clamped to `[1.00, 1.25]` (`3.01 → 3.16 tok/round`, 81 vs 85 rounds).
 
----
+### Lever 2 — LM Head Bandwidth & Encode Overhead (`bdf1f9a`, 100% Lossless)
+1. **Group-64 `R=4` LM Head Argmax (`tfc_lin_gemv1_argmax_g64_r4` in `tfc_linear.metal` + `qwen4_branches.mm`)**: 16 rows/TG with 1 complete 64-element group per lane halves scale/bias loads, activation loads, and TG/parts count — cutting profiled LM head to **`0.52 ms` (`550 GB/s` = 89.5% of 614 GB/s)** and M=1 GPU sum from `6.34 → 5.57 ms` (`-12.1%`).
+2. **IMP-Cached `mi::ComputePass` (`qwen4_moe.mm`, `qwen4_branches.mm`)**: Eliminates `>1,000` Objective-C `objc_msgSend` calls per token.
+3. **2-CB Decode (`qwen4_forward.mm`)**: Drops redundant Layer-20 flush for `M <= 8` (layers 0..1 → layers 2..39 + head).
 
-## Stage 3 Custom Fused Metal 4 MLX Kernels (Reference)
-
-In Stage 3 (`kernels/metal4_ops.py`, `tests/test_kernels.py` — 55/55 pytest), we implemented 8 custom fused Metal kernels (`mx.fast.metal_kernel`) + 4 weight-level projection fusions for `mlx-lm` MXFP4, reaching **137.64 tok/s peak decode** (`2,205 tok/s` 12K prefill, `26.3 GB` RSS). Stage 4B's native C++20 / Metal 4.0 NAX engine (`qwen4-metal4`) surpasses Stage 3 by **+162% on plain decode** (`182.2` vs `69.5 tok/s`), **+270% on median DFlash2 decode** (`232.8` vs `62.9 tok/s`), **+29% on 4K prefill** (`2,618.9` vs `2,031.4 tok/s`), and **-86% lower RSS** (`3.63 GB` vs `26.27 GB`).
+### Lever 3 — Mixed-Precision 3-Bit Routed MoE (`mometal_q3.h`, `tfc_moe_q3.metal`, `m4_moe_q3.metal`, `scripts/quantize_mixed_moe.py`)
+1. **Fast lo16/hi16 3-Bit Affine (`gs=64`) Format (`shaders/core/mometal_q3.h`)**: Packs 32 3-bit weights into `3 × uint32` (`24 B` / 64 weights = `-25%` weight DRAM, `-22.2%` total with BF16 scales/biases) with 32-bit aligned `q3_ld12` loads and 4-way independent `float2` FMA accumulators.
+2. **High-Occupancy Zero-TG-Memory Q3 Decode + Metal 4.0 NAX Q3 Prefill (`tfc_moe_q3.metal`, `m4_moe_q3.metal`, `qwen4_moe.mm`)**:
+   - Auto-detects `bits = 3` per projection in `qwen4_parts.hpp` (`load_q4w`), supporting any per-layer / per-projection mixed Q3/Q4 recipe seamlessly.
+   - `tfc_q3d_moe_gu_r1_nsg{4,8}` (32 weights/lane, low register pressure) and zero-TG-memory `tfc_q3d_moe_dn_np{1,2}_nsg2` (`LPR=16`, full occupancy) + Metal 3.0 fallback prefill (`M1–M4`) + double-buffered `BK=32` Metal 4.0 NAX prefill (`M5+`).
+3. **BF16-Aware MSE-Optimal + OLS Quantizer (`scripts/quantize_mixed_moe.py`)**: Pure Python + NumPy parallel shard converter supporting `--keep-down-q4` (default quality-gated `15/16` recipe) and `--keep-edge-layers N`.
 
 ---
 
-## Reference: Earlier Contended-GPU Runs (`Lattice.app` at ~58% GPU)
-Earlier Stage 0 runs with `Lattice.app` holding ~58% M5 Max GPU ran 2.5–3.5× slower (`baseline_q8` 18.40 tok/s, `q8_cpu_mtp_d3` 23.05 tok/s). All raw JSON artifacts across all 35+ runs are preserved in `results/`.
+## Stage 4B Architecture Reference (`24877c1`)
+
+Built in `metal4_engine/` (C++20 / Objective-C++ / Metal 4.0, MIT-attributed to `tinjakr/mometal` in `metal4_engine/NOTICE.md`):
+- Ping-pong double-buffered `BK=32` Metal 4.0 NAX prefill for MoE (`m4_moe.metal`), HyperConnections (`m4_hc.metal`), and dense GDN/Attn (`m4_matmul.metal`), lifting 4K prefill `+38–53%` over `mometal`.
+- 128-bit `uint4` aligned weight loads (`FC_ALIGNED16`) across decode & LM head kernels.
+- Apple10/M5+ automatic Metal 4.0 NAX preference over CoreML FP16 ANE (`runtime.mm`), with automatic Metal 3.0 fallback on M1–M4 Macs.

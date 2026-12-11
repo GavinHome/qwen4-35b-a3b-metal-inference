@@ -25,12 +25,14 @@
 
 namespace q4m {
 
-// w uint32 [out, in / 8], scales and biases bf16 [out, in / 64]; stacked experts add a leading dimension E to all three.
+// w uint32 [out, in / 8] (bits=4) or [out, in * 3 / 32] (bits=3), scales and biases bf16 [out, in / 64];
+// stacked experts add a leading dimension E to all three.
 struct Q4W {
     mi::TensorView w, s, b;
     uint32_t out = 0, in = 0;
     uint32_t experts = 0;   // 0 for a plain matrix
     mi::TensorView tile;    // optional lane-interleaved Tile288 view from TileQ4Cache
+    uint8_t bits = 4;       // 4 = mlx affine Q4 (gs=64), 3 = fast lo16/hi16 packed Q3 (gs=64)
 };
 
 inline Q4W load_q4w(const mi::SafetensorsStore& st, const std::string& prefix) {
@@ -39,15 +41,27 @@ inline Q4W load_q4w(const mi::SafetensorsStore& st, const std::string& prefix) {
     q.s = st.get(prefix + ".scales");
     q.b = st.get(prefix + ".biases");
     const auto& sh = q.w.shape;
+    if (q.s.shape.size() != sh.size() || q.s.shape.empty()) {
+        throw std::runtime_error(prefix + ": scales rank does not match weight");
+    }
+    const int64_t in_from_scales = q.s.shape.back() * 64;
+    const int64_t w_words = sh.back();
+    if (w_words * 8 == in_from_scales) {
+        q.bits = 4;
+    } else if (w_words * 32 == in_from_scales * 3) {
+        q.bits = 3;
+    } else {
+        throw std::runtime_error(prefix + ": unsupported packed weight width for group size 64");
+    }
     if (sh.size() == 2) {
         q.out = static_cast<uint32_t>(sh[0]);
-        q.in = static_cast<uint32_t>(sh[1] * 8);
+        q.in = static_cast<uint32_t>(in_from_scales);
     } else if (sh.size() == 3) {
         q.experts = static_cast<uint32_t>(sh[0]);
         q.out = static_cast<uint32_t>(sh[1]);
-        q.in = static_cast<uint32_t>(sh[2] * 8);
+        q.in = static_cast<uint32_t>(in_from_scales);
     } else {
-        throw std::runtime_error(prefix + ".weight: expected a 2-D or 3-D packed 4-bit weight");
+        throw std::runtime_error(prefix + ".weight: expected a 2-D or 3-D packed weight");
     }
     if (q.in % 64 != 0 || q.s.shape.back() * 64 != static_cast<int64_t>(q.in)) {
         throw std::runtime_error(prefix + ": scales do not match group size 64");

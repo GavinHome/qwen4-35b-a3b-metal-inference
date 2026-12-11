@@ -24,6 +24,7 @@ DEFAULT_MODEL_DIR = Path.home() / "models" / "Qwen4-35B-A3B-abliterated-UD-GGUF"
 DEFAULT_GSQ_DIR = Path.home() / "models" / "Qwen4-35B-A3B-abliterated-GSQ-RCO-GGUF"
 DEFAULT_DFLASH2_Q8 = Path.home() / "models" / "Qwen4-35B-A3B-DFlash2-GGUF" / "dflash2-Qwen4-35B-A3B-Q8_0.gguf"
 DEFAULT_METAL4_MODEL_DIR = Path.home() / "models" / "Qwen4-35B-A3B-4bit"
+DEFAULT_METAL4_MIXED_Q3_DIR = Path.home() / "models" / "Qwen4-35B-A3B-Mixed-Q3MoE"
 DEFAULT_DFLASH2_DIR = Path.home() / "models" / "Qwen4-35B-A3B-Dflash2"
 DEFAULT_METAL4_BIN = Path(__file__).resolve().parent.parent / "metal4_engine" / "build" / "qwen4-metal4"
 
@@ -235,6 +236,7 @@ def recommend_profile(hw: MacHardware, mode: str = "balanced") -> dict[str, Any]
         "fused_metal4_kernels": hw.has_metal4,
         "metal4_nax_prefill": hw.has_metal4_nax,
         "recommended_metal4_model": str(DEFAULT_METAL4_MODEL_DIR),
+        "recommended_metal4_mixed_q3_model": str(DEFAULT_METAL4_MIXED_Q3_DIR),
         "recommended_mlx_model": str(Path.home() / "models" / "Qwen4-35B-A3B-Uncensored-MLX-MXFP4"),
         "recommended_dflash2_dir": str(DEFAULT_DFLASH2_DIR),
     }
@@ -259,6 +261,7 @@ def main() -> None:
     print(f"llama-server: {hw.llama_server_path or 'NOT FOUND'} ({hw.llama_server_version or '-'})")
     print(f"qwen4-metal4: {hw.metal4_engine_path or 'not built (cmake -B metal4_engine/build && cmake --build metal4_engine/build -j)'}")
     print(f"Metal 4 NAX:  {'ENABLED (Apple10/M5+)' if hw.has_metal4_nax else 'automatic Metal 3.0 fallback (M1-M4)'}")
+    print(f"Mixed-Q3 MoE: {'ready (' + str(DEFAULT_METAL4_MIXED_Q3_DIR) + ')' if DEFAULT_METAL4_MIXED_Q3_DIR.exists() else 'not generated (run scripts/quantize_mixed_moe.py --keep-down-q4)'}")
     print(f"mlx-lm:       {'installed' if hw.mlx_lm_available else 'not installed'}")
     if hw.gpu_contention_notes:
         print(f"Contention:   {', '.join(hw.gpu_contention_notes)}")

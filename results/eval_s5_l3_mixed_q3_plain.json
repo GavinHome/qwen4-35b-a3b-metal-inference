@@ -1,0 +1,122 @@
+{
+  "name": "s5_l3_mixed_q3_plain",
+  "suite_version": "v2-16task",
+  "timestamp": "2026-12-11T15:49:22-0800",
+  "passed": 15,
+  "total": 16,
+  "score_pct": 93.8,
+  "tasks": [
+    {
+      "id": "code_merge_intervals",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 0.77,
+      "detail": "ok"
+    },
+    {
+      "id": "code_dijkstra",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.56,
+      "detail": "ok"
+    },
+    {
+      "id": "code_lru_cache",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.36,
+      "detail": "ok"
+    },
+    {
+      "id": "code_toposort_cycle",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 2.07,
+      "detail": "ok"
+    },
+    {
+      "id": "code_sql_aggregate",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 0.47,
+      "detail": "rows=[('carol', 450.0), ('dave', 210.0), ('alice', 200.0)]"
+    },
+    {
+      "id": "math_arithmetic",
+      "category": "math",
+      "passed": true,
+      "latency_s": 1.47,
+      "detail": "ans=59160 | out=**59160**\n\n- 37 req/s \u00d7 14 min \u00d7 60 s = 31,080\n- 52 req/s \u00d7 9 min \u00d7 60 s = 28,08"
+    },
+    {
+      "id": "math_combinatorics",
+      "category": "math",
+      "passed": true,
+      "latency_s": 2.28,
+      "detail": "ans=60 | out=**60**"
+    },
+    {
+      "id": "math_modular_exp",
+      "category": "math",
+      "passed": true,
+      "latency_s": 1.95,
+      "detail": "ans=4 (exp=4) | out=**4**"
+    },
+    {
+      "id": "logic_ordering",
+      "category": "reasoning",
+      "passed": true,
+      "latency_s": 1.48,
+      "detail": "**Charlie, Bob, Eve, Alice, Dana**\n\nReasoning:\n- Charlie < Bob (Charlie is shorter than Bob)\n- Bob <"
+    },
+    {
+      "id": "logic_knights_knaves",
+      "category": "reasoning",
+      "passed": true,
+      "latency_s": 1.56,
+      "detail": "**A: Knight, B: Knave**\n\nReasoning: If A were a Knave, his statement \"At least one of us is a Knave\""
+    },
+    {
+      "id": "instr_strict_json",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 0.33,
+      "detail": "{\"model\":\"qwen4\",\"active_b\":3,\"tags\":[\"moe\",\"multilingual\",\"efficient\"],\"quantized\":true}"
+    },
+    {
+      "id": "instr_constraints",
+      "category": "instruction",
+      "passed": false,
+      "latency_s": 0.15,
+      "detail": "words=5, has_e=True: A quick brown fox jumped."
+    },
+    {
+      "id": "longctx_needle_8k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 7.42,
+      "detail": "ORION-7492-KESTREL"
+    },
+    {
+      "id": "longctx_triple_needle_24k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 13.71,
+      "detail": "found=3/3 | out=COBALT-3141-FALCON, QUARTZ-8827-LYNX, OBSIDIAN-5093-VIPER"
+    },
+    {
+      "id": "tech_decode_bound",
+      "category": "technical",
+      "passed": true,
+      "latency_s": 0.73,
+      "detail": "During autoregressive decoding with batch size 1, each forward pass must load the entire model's wei"
+    },
+    {
+      "id": "code_bug_fix",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 0.87,
+      "detail": "ok"
+    }
+  ]
+}

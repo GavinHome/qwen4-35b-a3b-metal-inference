@@ -30,6 +30,7 @@ from detect_mac import (
     DEFAULT_DFLASH2_DIR,
     DEFAULT_DFLASH2_Q8,
     DEFAULT_METAL4_BIN,
+    DEFAULT_METAL4_MIXED_Q3_DIR,
     DEFAULT_METAL4_MODEL_DIR,
     DEFAULT_MODEL_DIR,
     QUANT_CATALOG,
@@ -77,8 +78,14 @@ def build_metal4_cmd(args: argparse.Namespace) -> list[str]:
             f"  cmake -S metal4_engine -B metal4_engine/build -DCMAKE_BUILD_TYPE=Release && "
             f"cmake --build metal4_engine/build -j --target qwen4-metal4"
         )
-    model_dir = Path(args.metal4_model)
+    model_dir = Path(DEFAULT_METAL4_MIXED_Q3_DIR) if args.mixed_q3 else Path(args.metal4_model)
     if not model_dir.exists():
+        if args.mixed_q3:
+            raise FileNotFoundError(
+                f"Mixed-Q3 MoE checkpoint not found: {model_dir}\n"
+                f"Generate it (quality-gated 15/16) with:\n"
+                f"  python3 scripts/quantize_mixed_moe.py --src \"{DEFAULT_METAL4_MODEL_DIR}\" --dst \"{model_dir}\" --keep-down-q4"
+            )
         raise FileNotFoundError(
             f"Metal 4 model directory not found: {model_dir}\n"
             f"Download with:\n"
@@ -194,6 +201,7 @@ def main() -> None:
     ap.add_argument("--mode", choices=["quality", "balanced", "fast"], default="balanced")
     ap.add_argument("--engine", choices=["metal4", "llamacpp", "mlx"], default="metal4")
     ap.add_argument("--metal4-model", type=str, default=str(DEFAULT_METAL4_MODEL_DIR), help="4-bit MLX affine model dir for --engine metal4")
+    ap.add_argument("--mixed-q3", action="store_true", help="Use Stage 5 Lever 3 Mixed-Q3 routed MoE checkpoint (~/models/Qwen4-35B-A3B-Mixed-Q3MoE)")
     ap.add_argument("--no-dflash", action="store_true", help="Disable DFlash2 speculative decoding (--engine metal4)")
     ap.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR)
     ap.add_argument("--quant", type=str, default=None, help="Override quant tier (e.g. UD-Q8_K_XL, UD-Q6_K_XL, UD-Q4_K_XL)")

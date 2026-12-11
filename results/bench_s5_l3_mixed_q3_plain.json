@@ -1,0 +1,131 @@
+{
+  "name": "s5_l3_mixed_q3_plain",
+  "notes": "Stage 5 Lever 3: Mixed Q3 routed gate+up (40L), down+shared+dense Q4, plain",
+  "timestamp": "2026-12-11T15:48:43-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 174.82,
+    "warm_ttft_ms": 64.9,
+    "prefill_4k_tps": 1189.98,
+    "prefill_4k_ttft_ms": 3353.8,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1581.97,
+    "prefill_12k_ttft_ms": 7576.6,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 122.66,
+    "concurrent_4x_wall_s": 6.52,
+    "peak_rss_gb": 2.49,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 64.2,
+        "total_s": 1.479,
+        "decode_tps": 180.96,
+        "prompt_tps": 950.2,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "```python\n\"\"\"\nLRU (Least Recently Used) Cache Implementation\n==============================================\nUses a doubl"
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 64.9,
+        "total_s": 1.529,
+        "decode_tps": 174.82,
+        "prompt_tps": 847.59,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "To understand how Mixture-of-Experts (MoE), KV-cache quantization, and Multi-Token Prediction (MTP) interact on Apple Si"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 84.2,
+        "total_s": 2.437,
+        "decode_tps": 108.82,
+        "prompt_tps": 617.26,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 3353.8,
+      "total_s": 3.568,
+      "decode_tps": 149.23,
+      "prompt_tps": 1189.98,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Memory bandwidth is the primary bottleneck**, with effective bandwidth ranging from 380\u2013517 GB/s across 48 nodes, sh"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 7576.6,
+      "total_s": 7.807,
+      "decode_tps": 138.67,
+      "prompt_tps": 1581.97,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "* **Queue Wait Time:** Queue wait times cycle through a fixed set of values (12, 19, 26, 33,"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 79.7,
+        "total_s": 1.486,
+        "decode_tps": 142.18,
+        "prompt_tps": 502.19,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## Table of Contents\n1. Conceptual Foundation\n2. Memory Model & Atomic Operations\n3. Si"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 4993.7,
+        "total_s": 6.52,
+        "decode_tps": 131.08,
+        "prompt_tps": 8.01,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## Overview\n\nFlash Attention on Apple Metal represents a sophisticated optimiza"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 3288.9,
+        "total_s": 4.884,
+        "decode_tps": 125.42,
+        "prompt_tps": 12.47,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. Overview\n\nB+ tree page splits are a fundamental operation in storage eng"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 1594.8,
+        "total_s": 3.189,
+        "decode_tps": 125.43,
+        "prompt_tps": 24.45,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Introduction and Motivation\n\nQuantized matrix multiplication is th"
+      }
+    ]
+  }
+}
