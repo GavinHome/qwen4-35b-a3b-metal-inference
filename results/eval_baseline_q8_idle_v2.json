@@ -1,0 +1,122 @@
+{
+  "name": "baseline_q8_idle_v2",
+  "suite_version": "v2-16task",
+  "timestamp": "2026-12-11T12:06:15-0800",
+  "passed": 15,
+  "total": 16,
+  "score_pct": 93.8,
+  "tasks": [
+    {
+      "id": "code_merge_intervals",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.72,
+      "detail": "ok"
+    },
+    {
+      "id": "code_dijkstra",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 3.13,
+      "detail": "ok"
+    },
+    {
+      "id": "code_lru_cache",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 2.72,
+      "detail": "ok"
+    },
+    {
+      "id": "code_toposort_cycle",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 3.6,
+      "detail": "ok"
+    },
+    {
+      "id": "code_sql_aggregate",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 1.01,
+      "detail": "rows=[('carol', 450.0), ('dave', 210.0), ('alice', 200.0)]"
+    },
+    {
+      "id": "math_arithmetic",
+      "category": "math",
+      "passed": true,
+      "latency_s": 1.26,
+      "detail": "ans=59160 | out=**59160**"
+    },
+    {
+      "id": "math_combinatorics",
+      "category": "math",
+      "passed": true,
+      "latency_s": 5.23,
+      "detail": "ans=60 | out=**60**"
+    },
+    {
+      "id": "math_modular_exp",
+      "category": "math",
+      "passed": true,
+      "latency_s": 4.01,
+      "detail": "ans=4 (exp=4) | out=**4**"
+    },
+    {
+      "id": "logic_ordering",
+      "category": "reasoning",
+      "passed": true,
+      "latency_s": 2.21,
+      "detail": "**Charlie, Bob, Eve, Alice, Dana**\n\nReasoning:\n- Charlie < Bob (Charlie is shorter than Bob)\n- Bob <"
+    },
+    {
+      "id": "logic_knights_knaves",
+      "category": "reasoning",
+      "passed": true,
+      "latency_s": 3.44,
+      "detail": "**A: Knight, B: Knave**\n\nReasoning: If A were a Knave, his statement \"At least one of us is a Knave\""
+    },
+    {
+      "id": "instr_strict_json",
+      "category": "instruction",
+      "passed": true,
+      "latency_s": 0.83,
+      "detail": "{\"model\":\"qwen4\",\"active_b\":3,\"tags\":[\"efficient\",\"multilingual\",\"reasoning\"],\"quantized\":true}"
+    },
+    {
+      "id": "instr_constraints",
+      "category": "instruction",
+      "passed": false,
+      "latency_s": 0.69,
+      "detail": "words=5, has_e=False: That big dog ran fast."
+    },
+    {
+      "id": "longctx_needle_8k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 17.79,
+      "detail": "ORION-7492-KESTREL"
+    },
+    {
+      "id": "longctx_triple_needle_24k",
+      "category": "long_context",
+      "passed": true,
+      "latency_s": 34.44,
+      "detail": "found=3/3 | out=COBALT-3141-FALCON, QUARTZ-8827-LYNX, OBSIDIAN-5093-VIPER"
+    },
+    {
+      "id": "tech_decode_bound",
+      "category": "technical",
+      "passed": true,
+      "latency_s": 2.87,
+      "detail": "Batch-size-1 autoregressive LLM decoding is **memory-bandwidth-bound** because each forward pass mus"
+    },
+    {
+      "id": "code_bug_fix",
+      "category": "coding",
+      "passed": true,
+      "latency_s": 2.18,
+      "detail": "ok"
+    }
+  ]
+}
