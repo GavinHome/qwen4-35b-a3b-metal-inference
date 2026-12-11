@@ -267,10 +267,10 @@ void Qwen4Model::Impl::run_chunk(const int* tokens, uint32_t M, bool last, doubl
         if (st.save_s0 || st.save_sprev || st.apply_loop_cd) cut(kProfLoop);
         if (st.is_final_pass) dump_act(li, 0, h);
         const size_t next_si = si + 1u;
-        // Stage 5 Lever 1: Flush CB #0 after 2 layers on small decode/verify so the GPU begins
-        // executing immediately while the CPU finishes encoding the remaining layers in parallel.
-        if (fast_verify && ((dsplit && next_si == 2u) ||
-                            (next_si < exec_steps.size() && next_si % 20u == 0u))) flush();
+        // Stage 5 Lever 1+2: Flush CB #0 after 2 layers on small decode/verify so the GPU begins
+        // executing immediately while the CPU encodes layers 2..39 + head into a single CB #1
+        // (2 CBs total instead of 3, eliminating the mid-layer 20 CB boundary).
+        if (fast_verify && (dsplit ? (next_si == 2u) : (next_si < exec_steps.size() && next_si % 20u == 0u))) flush();
     }
     flush_inject();
     if (dumping) {   // logits and argmax of every row, each through the same path as the last row below

@@ -145,6 +145,90 @@ kernel void tfc_lin_gemv1_argmax(
     }
 }
 
+// Stage 5 Lever 2: Group-64 R=4 LM head M=1 argmax (16 rows/TG, 1 complete group of 64 per lane).
+// Halves S/B scale/bias loads, halves X loads & xs sums, and halves threadgroups + argmax2 work.
+kernel void tfc_lin_gemv1_argmax_g64_r4(
+    const device uchar* W0 [[buffer(0)]], const device uchar* S0 [[buffer(1)]], const device uchar* B0 [[buffer(2)]],
+    const device half*  X  [[buffer(3)]], device float*       Y  [[buffer(4)]],
+    device TfcLinArgmaxOut* parts [[buffer(5)]],
+    constant TfcLinQmmParams& p   [[buffer(6)]],
+    uint3 tgid [[threadgroup_position_in_grid]],
+    uint  lane [[thread_index_in_simdgroup]],
+    uint  sg   [[simdgroup_index_in_threadgroup]]
+) {
+    const uint K = FC_LIN_K, KW = K >> 3u, KG = K >> 6u;
+    const bool a16 = is_function_constant_defined(FC_LIN_A16) && FC_LIN_A16;
+    const uint o0 = (tgid.x * 4u + sg) * 4u;
+    float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    for (uint g = lane; g < KG; g += 32u) {
+        const uint wi0 = g * 8u;
+        const device half4* xp = (const device half4*)(X + g * 64u);
+        half4 x0[8];
+        float xs0 = 0.0f;
+        #pragma clang loop unroll(full)
+        for (uint j = 0u; j < 8u; ++j) {
+            const half4 v = xp[j];
+            x0[j] = v;
+            xs0 += (float(v.x) + float(v.y)) + (float(v.z) + float(v.w));
+        }
+        float scv[4], biv[4];
+        #pragma clang loop unroll(full)
+        for (uint rr = 0u; rr < 4u; ++rr) {
+            const uint o = o0 + rr;
+            const ulong sb_idx = ulong(o) * KG + g;
+            const float sc = tfc_bf16f(tfc_ld_u16(S0, sb_idx));
+            const float bi = tfc_bf16f(tfc_ld_u16(B0, sb_idx));
+            scv[rr] = sc;
+            biv[rr] = bi;
+            const uint4 uq0 = tfc_ld_u32x4(W0, ulong(o) * KW + wi0, a16);
+            acc[rr] = fma(sc, tfc_dot32_q4_f16_ptr(uq0, x0), fma(bi, xs0, acc[rr]));
+        }
+        half4 x1[8];
+        float xs1 = 0.0f;
+        #pragma clang loop unroll(full)
+        for (uint j = 0u; j < 8u; ++j) {
+            const half4 v = xp[8u + j];
+            x1[j] = v;
+            xs1 += (float(v.x) + float(v.y)) + (float(v.z) + float(v.w));
+        }
+        #pragma clang loop unroll(full)
+        for (uint rr = 0u; rr < 4u; ++rr) {
+            const uint o = o0 + rr;
+            const uint4 uq1 = tfc_ld_u32x4(W0, ulong(o) * KW + wi0 + 4u, a16);
+            acc[rr] = fma(scv[rr], tfc_dot32_q4_f16_ptr(uq1, x1), fma(biv[rr], xs1, acc[rr]));
+        }
+    }
+    float sg_best_v = -INFINITY;
+    uint  sg_best_i = 0u;
+    #pragma clang loop unroll(full)
+    for (uint rr = 0u; rr < 4u; ++rr) {
+        const float v = simd_sum(acc[rr]);
+        if (lane == 0u) {
+            const uint o = o0 + rr;
+            if (p.add_residual == 0u) Y[o] = v;
+            if (tfc_is_finite(v) && (v > sg_best_v || (v == sg_best_v && o < sg_best_i))) {
+                sg_best_v = v;
+                sg_best_i = o;
+            }
+        }
+    }
+    threadgroup float sv[4];
+    threadgroup uint  si[4];
+    if (lane == 0u) { sv[sg] = sg_best_v; si[sg] = sg_best_i; }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    if (sg == 0u && lane == 0u) {
+        float bv = -INFINITY;
+        uint  bi = 0u;
+        for (uint s = 0u; s < 4u; ++s) {
+            const float v = sv[s];
+            const uint  i = si[s];
+            if (tfc_is_finite(v) && (v > bv || (v == bv && i < bi))) { bv = v; bi = i; }
+        }
+        parts[tgid.x].val = bv;
+        parts[tgid.x].idx = bi;
+    }
+}
+
 kernel void tfc_sw_gemv1(
     const device uchar* W0 [[buffer(0)]], const device uchar* S0 [[buffer(1)]], const device uchar* B0 [[buffer(2)]],
     const device uchar* W1 [[buffer(3)]], const device uchar* S1 [[buffer(4)]], const device uchar* B1 [[buffer(5)]],

@@ -1,0 +1,131 @@
+{
+  "name": "s5_l2_metal4_dflash2",
+  "notes": "Stage 5 Lever 1+2 (G64 R=4 LM head + IMP-cached ComputePass + 2-CB decode + Serial DFlash2 + 65K vocab), Qwen4-35B-A3B-4bit + DFlash2, KV8",
+  "timestamp": "2026-12-11T15:21:31-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 257.23,
+    "warm_ttft_ms": 71.1,
+    "prefill_4k_tps": 2474.68,
+    "prefill_4k_ttft_ms": 1612.7,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 2199.55,
+    "prefill_12k_ttft_ms": 5449.3,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 205.64,
+    "concurrent_4x_wall_s": 3.89,
+    "peak_rss_gb": 3.54,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 75.1,
+        "total_s": 0.881,
+        "decode_tps": 317.53,
+        "prompt_tps": 811.87,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# LRU Cache Implementation\n\n## Approach\n\n- **Hash Map** (`dict`) for O(1) key \u2192 node lookup\n- **Doubly Linked List** to "
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 71.1,
+        "total_s": 1.084,
+        "decode_tps": 252.74,
+        "prompt_tps": 773.47,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "The interaction between Mixture-of-Experts (MoE) routing, KV-cache quantization, and Multi-Token Prediction (MTP) specul"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 64.5,
+        "total_s": 1.06,
+        "decode_tps": 257.23,
+        "prompt_tps": 805.66,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 1612.7,
+      "total_s": 1.817,
+      "decode_tps": 156.81,
+      "prompt_tps": 2474.68,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "The telemetry log is synthetic/templated (all 48 sections share identical boilerplate with only numeric values cycling i"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 5449.3,
+      "total_s": 5.575,
+      "decode_tps": 254.81,
+      "prompt_tps": 2199.55,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "* **Queue Wait Time Saturation:** Queue wait times cycle through a fixed set of values (12, 19, 26, 3"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 1917.2,
+        "total_s": 2.891,
+        "decode_tps": 205.34,
+        "prompt_tps": 20.86,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## 1. Conceptual Foundation\n\nA ring buffer (circular buffer) is a fixed-size data struc"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 901.4,
+        "total_s": 1.853,
+        "decode_tps": 210.23,
+        "prompt_tps": 44.37,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction and Context\n\nFlash Attention is an IO-aware exact attention "
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 64.1,
+        "total_s": 0.841,
+        "decode_tps": 257.38,
+        "prompt_tps": 639.23,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## 1. Overview\n\nA **page split** is one of the most critical operations in a B"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 2959.8,
+        "total_s": 3.887,
+        "decode_tps": 215.61,
+        "prompt_tps": 13.18,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Problem Setup\n\nConsider matrices **A** \u2208 \u211d^(m\u00d7n) and **B** \u2208 \u211d^(n\u00d7"
+      }
+    ]
+  }
+}

@@ -20,6 +20,7 @@
 #include "metal_ctx.hpp"
 #include "mometal_fc.h"
 #include "qwen4_parts.hpp"
+#include "compute_pass.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -549,62 +550,62 @@ struct Core {
         if (M == 0 || M > MOE_DECODE_MAX_ROWS || force_path != 0 || stop_after != 0) return false;
         check_weights(w);
         const uint32_t rt = M, K = d.K;
-        auto barrier = [&]() { if (enc.dispatchType == MTLDispatchTypeConcurrent) [enc memoryBarrierWithScope:MTLBarrierScopeBuffers]; };
+        mi::ComputePass pass(enc, enc.dispatchType == MTLDispatchTypeConcurrent);
         const int r_al  = a16({&w.router, &w.sh_router.w, &w.sh_gate.w, &w.sh_up.w}) ? 1 : 0;
         const int gu_al = a16({&w.gate.w, &w.up.w}) ? 1 : 0;
         const int dn_al = a16({&w.down.w, &w.sh_down.w}) ? 1 : 0;
         if (M == 1u) {
-            [enc setComputePipelineState:f_router1[r_al]];
-            bind_buffers(enc, {w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
-            bind_buffers(enc, {w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
-            [enc dispatchThreadgroups:MTLSizeMake(d.E / 4u + 1u + d.SI / 4u, 1, 1) threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
-            barrier();
-            [enc setComputePipelineState:f_topk];
-            bind_buffers(enc, {logits, idx, wt});
-            [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
-            barrier();
-            [enc setComputePipelineState:f_gu1[gu_al]];
-            bind_buffers(enc, {w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-            [enc setBytes:&rt length:4 atIndex:9];
-            [enc dispatchThreadgroups:MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1) threadsPerThreadgroup:MTLSizeMake(32 * gu1_nsg, 1, 1)];
-            barrier();
-            [enc setComputePipelineState:f_dn1[dn_al]];
-            bind_buffers(enc, {w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
-            [enc setBytes:&rt length:4 atIndex:11];
-            bind_buffers(enc, {h, inject}, 12);
-            [enc dispatchThreadgroups:MTLSizeMake(d.D / (dn1_nsg * dn1_r), 1, 1) threadsPerThreadgroup:MTLSizeMake(32 * dn1_nsg, 1, 1)];
+            pass.set_pipeline(f_router1[r_al]);
+            pass.bind_buffers({w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
+            pass.bind_buffers({w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
+            pass.dispatch(MTLSizeMake(d.E / 4u + 1u + d.SI / 4u, 1, 1), MTLSizeMake(128, 1, 1));
+            pass.barrier();
+            pass.set_pipeline(f_topk);
+            pass.bind_buffers({logits, idx, wt});
+            pass.dispatch(MTLSizeMake(1, 1, 1), MTLSizeMake(32, 1, 1));
+            pass.barrier();
+            pass.set_pipeline(f_gu1[gu_al]);
+            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+            pass.set_bytes(rt, 9);
+            pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+            pass.barrier();
+            pass.set_pipeline(f_dn1[dn_al]);
+            pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
+            pass.set_bytes(rt, 11);
+            pass.bind_buffers({h, inject}, 12);
+            pass.dispatch(MTLSizeMake(d.D / (dn1_nsg * dn1_r), 1, 1), MTLSizeMake(32 * dn1_nsg, 1, 1));
             return true;
         }
         if (M >= 3u && f_router_nb[r_al] != nil) {
-            [enc setComputePipelineState:f_router_nb[r_al]];
-            bind_buffers(enc, {w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
-            [enc setBytes:&rt length:4 atIndex:7];
-            bind_buffers(enc, {w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
-            [enc dispatchThreadgroups:MTLSizeMake(d.E / 8u + 1u + d.SI / 8u, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+            pass.set_pipeline(f_router_nb[r_al]);
+            pass.bind_buffers({w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
+            pass.set_bytes(rt, 7);
+            pass.bind_buffers({w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
+            pass.dispatch(MTLSizeMake(d.E / 8u + 1u + d.SI / 8u, 1, 1), MTLSizeMake(256, 1, 1));
         } else {
             const uint32_t bi = (M <= 2u) ? 0u : (M <= 3u ? 1u : (M <= 4u ? 2u : 3u));
             const uint32_t router_tgs = (M == 2u) ? (d.E / 4u) : (d.E / MOE_R1_ROWS);
-            [enc setComputePipelineState:f_router_m[r_al][bi]];
-            bind_buffers(enc, {w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
-            [enc setBytes:&rt length:4 atIndex:7];
-            bind_buffers(enc, {w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
-            [enc dispatchThreadgroups:MTLSizeMake(router_tgs + 1u + d.SI / 4u, 1, 1) threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+            pass.set_pipeline(f_router_m[r_al][bi]);
+            pass.bind_buffers({w.router, x, logits, w.sh_router.w, w.sh_router.s, w.sh_router.b, sg});
+            pass.set_bytes(rt, 7);
+            pass.bind_buffers({w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
+            pass.dispatch(MTLSizeMake(router_tgs + 1u + d.SI / 4u, 1, 1), MTLSizeMake(128, 1, 1));
         }
-        barrier();
-        [enc setComputePipelineState:f_topk];
-        bind_buffers(enc, {logits, idx, wt});
-        [enc dispatchThreadgroups:MTLSizeMake(M, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
-        barrier();
-        [enc setComputePipelineState:f_gu[gu_al]];
-        bind_buffers(enc, {w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-        [enc setBytes:&rt length:4 atIndex:9];
-        [enc dispatchThreadgroups:MTLSizeMake(d.I / (gu_nsg * gu_r), M * K, 1) threadsPerThreadgroup:MTLSizeMake(32 * gu_nsg, 1, 1)];
-        barrier();
-        [enc setComputePipelineState:f_dn[dn_al]];
-        bind_buffers(enc, {w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
-        [enc setBytes:&rt length:4 atIndex:11];
-        bind_buffers(enc, {h, inject}, 12);
-        [enc dispatchThreadgroups:MTLSizeMake(d.D / (dn_nsg * dn_r), M, 1) threadsPerThreadgroup:MTLSizeMake(32 * dn_nsg, 1, 1)];
+        pass.barrier();
+        pass.set_pipeline(f_topk);
+        pass.bind_buffers({logits, idx, wt});
+        pass.dispatch(MTLSizeMake(M, 1, 1), MTLSizeMake(32, 1, 1));
+        pass.barrier();
+        pass.set_pipeline(f_gu[gu_al]);
+        pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+        pass.set_bytes(rt, 9);
+        pass.dispatch(MTLSizeMake(d.I / (gu_nsg * gu_r), M * K, 1), MTLSizeMake(32 * gu_nsg, 1, 1));
+        pass.barrier();
+        pass.set_pipeline(f_dn[dn_al]);
+        pass.bind_buffers({w.down.w, w.down.s, w.down.b, w.sh_down.w, w.sh_down.s, w.sh_down.b, mid, idx, wt, sg, y});
+        pass.set_bytes(rt, 11);
+        pass.bind_buffers({h, inject}, 12);
+        pass.dispatch(MTLSizeMake(d.D / (dn_nsg * dn_r), M, 1), MTLSizeMake(32 * dn_nsg, 1, 1));
         return true;
     }
 };

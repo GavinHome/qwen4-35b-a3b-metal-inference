@@ -42,7 +42,7 @@ struct Branches::Impl {
     mi::blocks::GdnExec gdn_exec;
     mi::blocks::AttnExec attn_exec;
     mi::PlacementArena scratch_arena;
-    id ab8 = nil, ab16 = nil, head_max = nil, head_mma8 = nil, head_t288_max = nil, argmax2 = nil, copy = nil;
+    id ab8 = nil, ab16 = nil, head_max = nil, head_max_r4 = nil, head_mma8 = nil, head_t288_max = nil, argmax2 = nil, copy = nil;
     __strong id head_rows_m[5] = {};   // MR in {2, 3, 4, 8, 16}
     uint32_t head_n = 0, head_k = 0;
     // Decode: fused GDN core (M <= kDecodeRows), output projections with HC inject, and fused multi-segment input GEMVs.
@@ -84,27 +84,29 @@ struct Branches::Impl {
         if (parts_row0 + M > kVerifyRows) throw std::runtime_error("qwen4: LM head rows past the argmax scratch");
         const bool use_t288 = (M >= 2u && M <= 8u && head.tile.valid() && head_t288_max != nil);
         const bool use_mma8 = use_t288 || (M >= 2u && M <= 8u && head_mma8 != nil);
-        const uint32_t n_tg = use_mma8 ? (head.out / 32u) : ceil_div(head.out, 8u);
+        const bool use_r4   = (!use_mma8 && M == 1u && head_max_r4 != nil && (head.out % 16u == 0u));
+        const uint32_t n_tg = use_mma8 ? (head.out / 32u) : (use_r4 ? (head.out / 16u) : ceil_div(head.out, 8u));
         const size_t parts_off = size_t(parts_row0) * ceil_div(head.out, 8u) * 8u;   // ArgmaxOut is 8 bytes
         const QmmParams qp{M, head.out, head.in, write_logits ? 0u : 1u};
+        mi::ComputePass pass(enc, enc.dispatchType == MTLDispatchTypeConcurrent);
         if (use_t288) {
-            [enc setComputePipelineState:(id<MTLComputePipelineState>)head_t288_max];
-            bind_buffers(enc, {head.tile, {x, x_off}, {logits, logits_off}, {parts, parts_off}});
-            [enc setBytes:&qp length:sizeof(qp) atIndex:4];
-            [enc dispatchThreadgroups:MTLSizeMake(n_tg, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+            pass.set_pipeline((id<MTLComputePipelineState>)head_t288_max);
+            pass.bind_buffers({head.tile, {x, x_off}, {logits, logits_off}, {parts, parts_off}});
+            pass.set_bytes(qp, 4);
+            pass.dispatch(MTLSizeMake(n_tg, 1, 1), MTLSizeMake(256, 1, 1));
         } else {
-            id pso = use_mma8 ? head_mma8 : ((M == 1u) ? head_max : head_rows_m[head_bucket(M)]);
-            [enc setComputePipelineState:(id<MTLComputePipelineState>)pso];
-            bind_buffers(enc, {head.w, head.s, head.b, {x, x_off}, {logits, logits_off}, {parts, parts_off}});
-            [enc setBytes:&qp length:sizeof(qp) atIndex:6];
-            [enc dispatchThreadgroups:MTLSizeMake(n_tg, 1, 1)
-                threadsPerThreadgroup:use_mma8 ? MTLSizeMake(256, 1, 1) : MTLSizeMake(32, 4, 1)];
+            id pso = use_mma8 ? head_mma8 : ((M == 1u) ? (use_r4 ? head_max_r4 : head_max) : head_rows_m[head_bucket(M)]);
+            pass.set_pipeline((id<MTLComputePipelineState>)pso);
+            pass.bind_buffers({head.w, head.s, head.b, {x, x_off}, {logits, logits_off}, {parts, parts_off}});
+            pass.set_bytes(qp, 6);
+            pass.dispatch(MTLSizeMake(n_tg, 1, 1),
+                             use_mma8 ? MTLSizeMake(256, 1, 1) : MTLSizeMake(32, 4, 1));
         }
-        barrier(enc);
-        [enc setComputePipelineState:(id<MTLComputePipelineState>)argmax2];
-        bind_buffers(enc, {{parts, parts_off}, {argmax_out, argmax_off}});
-        [enc setBytes:&n_tg length:sizeof(n_tg) atIndex:2];
-        [enc dispatchThreadgroups:MTLSizeMake(1, M, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        pass.barrier();
+        pass.set_pipeline((id<MTLComputePipelineState>)argmax2);
+        pass.bind_buffers({{parts, parts_off}, {argmax_out, argmax_off}});
+        pass.set_bytes(n_tg, 2);
+        pass.dispatch(MTLSizeMake(1, M, 1), MTLSizeMake(256, 1, 1));
     }
 
     id buffer(size_t bytes, bool shared = false) {
@@ -267,6 +269,14 @@ void Branches::init(id<MTLDevice> dev, const BranchDims& d, const std::vector<co
                 dev, tfc_lin_lib, "tfc_lin_gemv1_argmax",
                 {{mi::fc::FC_DIM_N, head->out}, {mi::fc::FC_DIM_K, head->in}},
                 {{mi::fc::FC_ALIGNED16, head_a16}}, 0x7u, true);
+            if (head->out % 16u == 0u && head->in % 64u == 0u) {
+                I.head_max_r4 = make_tfc_pipeline(
+                    dev, tfc_lin_lib, "tfc_lin_gemv1_argmax_g64_r4",
+                    {{mi::fc::FC_DIM_N, head->out}, {mi::fc::FC_DIM_K, head->in}},
+                    {{mi::fc::FC_ALIGNED16, head_a16}}, 0x7u, true);
+                if ([(id<MTLComputePipelineState>)I.head_max_r4 maxTotalThreadsPerThreadgroup] < 128u)
+                    I.head_max_r4 = nil;
+            }
             if (head->out % 32u == 0u && head->in % 64u == 0u) {
                 I.head_mma8 = make_tfc_pipeline(
                     dev, tfc_head_lib, "tfc_head_mma_max",
@@ -843,34 +853,35 @@ void Branches::encode_out(id<MTLComputeCommandEncoder> enc, const Q4W& w, id x, 
     if (found == nullptr || w.out != I.out_inj_n || M == 0 || M > kDecodeRows)
         throw std::runtime_error("qwen4: no fused output projection for this shape or row count");
     const int al = ((w.w.offset & 15u) == 0u) ? 1 : 0;
+    mi::ComputePass pass(enc, enc.dispatchType == MTLDispatchTypeConcurrent);
     if (M == 1u) {
-        [enc setComputePipelineState:(id<MTLComputePipelineState>)found->pso1[al]];
-        bind_buffers(enc, {w.w, w.s, w.b, x, y, h, inject});
-        [enc dispatchThreadgroups:MTLSizeMake(w.out / (I.g1_r * I.g1_nsg), 1, 1) threadsPerThreadgroup:MTLSizeMake(32 * I.g1_nsg, 1, 1)];
+        pass.set_pipeline((id<MTLComputePipelineState>)found->pso1[al]);
+        pass.bind_buffers({w.w, w.s, w.b, x, y, h, inject});
+        pass.dispatch(MTLSizeMake(w.out / (I.g1_r * I.g1_nsg), 1, 1), MTLSizeMake(32 * I.g1_nsg, 1, 1));
         return;
     }
     if (M >= 3u && w.tile.valid() && found->pso_t288_m8 != nil) {
         const QmmParams qp{M, w.out, w.in, 0u};
-        [enc setComputePipelineState:(id<MTLComputePipelineState>)found->pso_t288_m8];
-        bind_buffers(enc, {w.tile, x, y, h, inject});
-        [enc setBytes:&qp length:sizeof(qp) atIndex:5];
-        [enc dispatchThreadgroups:MTLSizeMake(w.out / 8u, 1, 1) threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+        pass.set_pipeline((id<MTLComputePipelineState>)found->pso_t288_m8);
+        pass.bind_buffers({w.tile, x, y, h, inject});
+        pass.set_bytes(qp, 5);
+        pass.dispatch(MTLSizeMake(w.out / 8u, 1, 1), MTLSizeMake(128, 1, 1));
         return;
     }
     if (M >= 3u && found->pso_m8 != nil) {
         const QmmParams qp{M, w.out, w.in, 0u};
-        [enc setComputePipelineState:(id<MTLComputePipelineState>)found->pso_m8];
-        bind_buffers(enc, {w.w, w.s, w.b, x, y, h, inject});
-        [enc setBytes:&qp length:sizeof(qp) atIndex:7];
-        [enc dispatchThreadgroups:MTLSizeMake(w.out / found->m8_bn, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        pass.set_pipeline((id<MTLComputePipelineState>)found->pso_m8);
+        pass.bind_buffers({w.w, w.s, w.b, x, y, h, inject});
+        pass.set_bytes(qp, 7);
+        pass.dispatch(MTLSizeMake(w.out / found->m8_bn, 1, 1), MTLSizeMake(256, 1, 1));
         return;
     }
     const uint32_t bi = (M == 2u) ? 0u : (M == 3u ? 1u : 2u);
     const QmmParams qp{M, w.out, w.in, 0u};
-    [enc setComputePipelineState:(id<MTLComputePipelineState>)found->pso_m[al][bi]];
-    bind_buffers(enc, {w.w, w.s, w.b, x, y, h, inject});
-    [enc setBytes:&qp length:sizeof(qp) atIndex:7];
-    [enc dispatchThreadgroups:MTLSizeMake(w.out / 4u, 1, 1) threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+    pass.set_pipeline((id<MTLComputePipelineState>)found->pso_m[al][bi]);
+    pass.bind_buffers({w.w, w.s, w.b, x, y, h, inject});
+    pass.set_bytes(qp, 7);
+    pass.dispatch(MTLSizeMake(w.out / 4u, 1, 1), MTLSizeMake(128, 1, 1));
 }
 
 void Branches::encode_attn(id<MTLComputeCommandEncoder> enc, const AttnWeights& w, const KvCache& c, id x, id y, uint32_t M,
@@ -1225,17 +1236,19 @@ void Branches::encode_head_argmax(id<MTLComputeCommandEncoder> enc, const Q4W& h
     const Impl& I = *impl_;
     if (I.head_max == nil || head.out != I.head_n || head.in != I.head_k)
         throw std::runtime_error("qwen4: the LM head kernels were not generated for this weight");
-    const uint32_t n_tg = ceil_div(head.out, 8u);
+    const bool use_r4 = (I.head_max_r4 != nil && (head.out % 16u == 0u));
+    const uint32_t n_tg = use_r4 ? (head.out / 16u) : ceil_div(head.out, 8u);
     const QmmParams qp{1u, head.out, head.in, skip_logits ? 1u : 0u};   // add_residual=1 skips writing [V] shared logits
-    [enc setComputePipelineState:(id<MTLComputePipelineState>)I.head_max];
-    bind_buffers(enc, {head.w, head.s, head.b, {x, x_off}, {logits, logits_off}, I.parts});
-    [enc setBytes:&qp length:sizeof(qp) atIndex:6];
-    [enc dispatchThreadgroups:MTLSizeMake(n_tg, 1, 1) threadsPerThreadgroup:MTLSizeMake(32, 4, 1)];
-    barrier(enc);
-    [enc setComputePipelineState:(id<MTLComputePipelineState>)I.argmax2];
-    bind_buffers(enc, {I.parts, {argmax_out, argmax_off}});
-    [enc setBytes:&n_tg length:sizeof(n_tg) atIndex:2];
-    [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+    mi::ComputePass pass(enc, enc.dispatchType == MTLDispatchTypeConcurrent);
+    pass.set_pipeline((id<MTLComputePipelineState>)(use_r4 ? I.head_max_r4 : I.head_max));
+    pass.bind_buffers({head.w, head.s, head.b, {x, x_off}, {logits, logits_off}, I.parts});
+    pass.set_bytes(qp, 6);
+    pass.dispatch(MTLSizeMake(n_tg, 1, 1), MTLSizeMake(32, 4, 1));
+    pass.barrier();
+    pass.set_pipeline((id<MTLComputePipelineState>)I.argmax2);
+    pass.bind_buffers({I.parts, {argmax_out, argmax_off}});
+    pass.set_bytes(n_tg, 2);
+    pass.dispatch(MTLSizeMake(1, 1, 1), MTLSizeMake(256, 1, 1));
 }
 
 void Branches::encode_head_argmax_rows(id<MTLComputeCommandEncoder> enc, const Q4W& head, id x, id logits, id argmax_out,
