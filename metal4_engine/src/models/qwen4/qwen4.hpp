@@ -139,16 +139,17 @@ public:
     // With flush_keep > 0 and flush_v != nullptr (non-verify call): replays flush_keep rows from flush_v in registers
     // before running the M new rows.
     void encode_gdn(id<MTLComputeCommandEncoder> enc, const GdnWeights& w, GdnState& s, id x, id y, uint32_t M, id h = nil,
-                    id inject = nil, GdnVerify* v = nullptr, uint32_t flush_keep = 0, GdnVerify* flush_v = nullptr);
+                    id inject = nil, GdnVerify* v = nullptr, uint32_t flush_keep = 0, GdnVerify* flush_v = nullptr,
+                    const TreeSpec* tree = nullptr, uint32_t flush_keep_path = 0);
     // Standalone tape flush after a verify call of M rows into v (for prefill, snapshots, or disk saves): replays the
-    // first `keep` rows from v's tape into s.ssm and advances s.conv in O(1).
+    // first `keep` rows (or `keep_path` packed 4-bit node indices) from v's tape into s.ssm and advances s.conv in O(1).
     void encode_gdn_commit(id<MTLComputeCommandEncoder> enc, const GdnWeights& w, GdnState& s, GdnVerify& v, uint32_t keep,
-                           uint32_t M);
+                           uint32_t M, uint32_t keep_path = 0);
     // y (float32 [M, D]) = Attention(x) for the M tokens at positions pos..pos+M-1 (causal over the cache, or over the QSA
     // selection once a token has more than topk complete blocks); writes their K and V into rows pos..pos+M-1 of the
     // cache and their indexer keys into c.idx. Throws when pos + M > c.cap. h and inject as in encode_gdn.
     void encode_attn(id<MTLComputeCommandEncoder> enc, const AttnWeights& w, const KvCache& c, id x, id y, uint32_t M,
-                     uint32_t pos, id h = nil, id inject = nil, id phys_pt = nil);
+                     uint32_t pos, id h = nil, id inject = nil, id phys_pt = nil, const TreeSpec* tree = nullptr);
     // The parts of encode_gdn and encode_attn between the projections, also for callers that compute the projections
     // elsewhere (the ANE). They read the projections from proj_buf(): GDN 0 = qkv float32 [M, C], 1 = z [M, Hv Dv];
     // attention 0 = q_proj [M, 2 Hq Dh], 1 = k_proj, 2 = v_proj [M, Hkv Dh]. encode_gdn_core also reads x (in_proj_a and
@@ -162,6 +163,8 @@ public:
     // Paged KV COW page copy and paged <-> flat transfer (for MICACHE3 disk checkpoints).
     void encode_kv_copy_page(id<MTLComputeCommandEncoder> enc, const KvCache& c, uint32_t src_entry, uint32_t dst_entry,
                              uint32_t num_tokens, bool copy_bkeys);
+    void encode_kv_copy_token(id<MTLComputeCommandEncoder> enc, const AttnWeights& w, const KvCache& c, id phys_pt,
+                              uint32_t src_tok, uint32_t dst_tok);
     void encode_kv_paged_transfer(id<MTLComputeCommandEncoder> enc, const KvCache& c, id phys_pt, id flat_buf, size_t k_off,
                                   size_t v_off, size_t ks_off, size_t vs_off, size_t bk_off, uint32_t start_tok,
                                   uint32_t num_tokens, bool load, bool has_bkeys);
@@ -195,7 +198,8 @@ private:
     std::unique_ptr<Impl> impl_;
     // encode_gdn for a speculative verify call (see GdnVerify).
     void encode_gdn_verify(id<MTLComputeCommandEncoder> enc, const GdnWeights& w, GdnState& s, id x, id y, uint32_t M,
-                           GdnVerify& v, id h, id inject, uint32_t flush_keep);
+                           GdnVerify& v, id h, id inject, uint32_t flush_keep,
+                           const TreeSpec* tree = nullptr, uint32_t flush_keep_path = 0);
     // encode_attn_core past the Q/KV/indexer prep of a chunk that selects: the selection and the sparse pass into core_out().
     void encode_attn_sparse(id<MTLComputeCommandEncoder> enc, const KvCache& c, uint32_t M, uint32_t pos, id phys_pt = nil);
 };

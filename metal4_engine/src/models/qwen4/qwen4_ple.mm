@@ -57,7 +57,7 @@ enum PleRole : int {
 };
 
 struct QmmParamsHost { uint32_t M, N, K, add_residual; };
-struct PleRtHost { uint32_t M; float eps; uint32_t state_valid; uint32_t pad; };
+struct PleRtHost { uint32_t M; float eps; uint32_t state_valid; uint32_t pad; uint32_t tree_depths; uint32_t keep_path; };
 
 id<MTLComputePipelineState> ple_tfc_pipeline(
     id<MTLDevice> dev, id<MTLLibrary> lib, const std::string& name,
@@ -495,6 +495,7 @@ struct Ple::Impl {
     std::vector<int> last_tokens;   // tokens of the last prepare
     uint32_t last_M = 0;            // rows of the last encode
     uint32_t keep_n = 0;            // keep(n) waiting for encode_keep (0: none)
+    uint32_t keep_path = 0;         // packed 4-bit row indices for tree rescue keep (0: sequential)
     id<MTLBuffer> keep_h = nil;     // scratch the state-only conv writes its (unused) h rows to
 };
 
@@ -656,16 +657,42 @@ void Ple::reset() {
     I.state_valid = false;
     I.marked = false;
     I.keep_n = 0;
+    I.keep_path = 0;
 }
 
-void Ple::prepare(const int* tokens, uint32_t M) {
+void Ple::prepare(const int* tokens, uint32_t M, uint32_t tree_info) {
     Impl& I = *impl_;
     if (!I.ready) throw std::logic_error("Ple::prepare before init");
     if (M == 0) return;
     if (M > I.d.max_rows) throw std::invalid_argument("Ple::prepare: M exceeds Dims.max_rows");
     if (I.prepared) throw std::logic_error("Ple::prepare: the previous prepare was not encoded");
     I.rows.resize(static_cast<size_t>(I.heads) * M);
-    I.hash->rows(tokens, M, I.hist, I.rows.data());   // validates the tokens before it advances the history
+    if (tree_info != 0u) {
+        const uint32_t bp = tree_info & 0xFu;
+        const uint32_t alt_idx = (tree_info >> 4u) & 0xFu;
+        if (alt_idx == 0u || alt_idx >= M || bp >= alt_idx)
+            throw std::invalid_argument("Ple::prepare: invalid tree_info");
+        std::vector<int64_t> h_start = I.hist;
+        std::vector<uint32_t> rows_prim(static_cast<size_t>(I.heads) * alt_idx);
+        I.hash->rows(tokens, alt_idx, I.hist, rows_prim.data());
+        for (uint32_t hd = 0; hd < I.heads; ++hd) {
+            std::memcpy(I.rows.data() + static_cast<size_t>(hd) * M,
+                        rows_prim.data() + static_cast<size_t>(hd) * alt_idx,
+                        static_cast<size_t>(alt_idx) * sizeof(uint32_t));
+        }
+        std::vector<int64_t> h_alt = h_start;
+        for (uint32_t i = 0; i <= bp && !h_alt.empty(); ++i) {
+            h_alt.erase(h_alt.begin());
+            h_alt.push_back(static_cast<int64_t>(tokens[i]));
+        }
+        std::vector<uint32_t> rows_alt(I.heads);
+        I.hash->rows(tokens + alt_idx, 1u, h_alt, rows_alt.data());
+        for (uint32_t hd = 0; hd < I.heads; ++hd) {
+            I.rows[static_cast<size_t>(hd) * M + alt_idx] = rows_alt[hd];
+        }
+    } else {
+        I.hash->rows(tokens, M, I.hist, I.rows.data());   // validates the tokens before it advances the history
+    }
     I.last_tokens.assign(tokens, tokens + M);
 
     const uint32_t slot = I.next_slot;
@@ -731,14 +758,14 @@ void Ple::prepare(const int* tokens, uint32_t M) {
     I.prepared = true;
 }
 
-void Ple::encode(id<MTLComputeCommandEncoder> enc, id h, uint32_t M) {
+void Ple::encode(id<MTLComputeCommandEncoder> enc, id h, uint32_t M, uint32_t tree_depths) {
     Impl& I = *impl_;
     if (!I.ready) throw std::logic_error("Ple::encode before init");
     if (M == 0) return;
     if (!I.prepared || I.prepared_M != M) throw std::logic_error("Ple::encode: call prepare for the same M tokens first");
     if (I.keep_n != 0) throw std::logic_error("Ple::encode: encode_keep the pending keep first");
     id<MTLBuffer> x = I.emb[I.slot];
-    const PleRtHost rt{M, I.d.eps, I.state_valid ? 1u : 0u, I.c.ngram_size};
+    const PleRtHost rt{M, I.d.eps, I.state_valid ? 1u : 0u, I.c.ngram_size, tree_depths, 0u};
 
     auto barrier = [&]() { if (enc.dispatchType == MTLDispatchTypeConcurrent) [enc memoryBarrierWithScope:MTLBarrierScopeBuffers]; };
     barrier();   // h may have been written just before
@@ -792,20 +819,22 @@ void Ple::mark() {
     I.marked = true;
 }
 
-void Ple::keep(uint32_t n) {
+void Ple::keep(uint32_t n, uint32_t keep_path) {
     Impl& I = *impl_;
     if (!I.marked || n == 0 || n > I.last_M || I.last_tokens.size() != I.last_M)
         throw std::logic_error("Ple::keep: needs mark(), then prepare() and encode() of one call of at least n rows");
     I.marked = false;
-    if (n == I.last_M) return;
-    // History: the marked one advanced by the first n tokens (as PleHash::rows advances it).
+    if (keep_path == 0u && n == I.last_M) return;
+    // History: the marked one advanced by the winning path tokens (as PleHash::rows advances it).
     std::vector<int64_t> h = I.mark_hist;
     for (uint32_t i = 0; i < n && !h.empty(); ++i) {   // the history holds ngram_size - 1 ids (none for unigrams)
+        const uint32_t src_r = (keep_path != 0u) ? ((keep_path >> (4u * i)) & 0xFu) : i;
         h.erase(h.begin());
-        h.push_back(static_cast<int64_t>(I.last_tokens[i]));
+        h.push_back(static_cast<int64_t>(I.last_tokens[src_r]));
     }
     I.hist = h;
     I.keep_n = n;
+    I.keep_path = keep_path;
 }
 
 void Ple::refill_last(const int* tokens, uint32_t M) {
@@ -838,13 +867,14 @@ void Ple::encode_keep(id<MTLComputeCommandEncoder> enc) {
         if (I.keep_h == nil) throw std::runtime_error("Ple: buffer allocation failed");
     }
     const uint32_t n = I.keep_n;
-    const PleRtHost rt{n, I.d.eps, I.mark_valid ? 1u : 0u, I.c.ngram_size};
+    const PleRtHost rt{n, I.d.eps, I.mark_valid ? 1u : 0u, I.c.ngram_size, 0u, I.keep_path};
     [enc setComputePipelineState:I.pso[PL_CONV]];
     bind_buffers(enc, {I.keep_h, I.key_buf, I.val_buf, I.sig_buf, I.cw, I.state[I.st_cur ^ 1u], I.state[I.st_cur]});
     [enc setBytes:&rt length:sizeof(rt) atIndex:7];
     [enc dispatchThreadgroups:MTLSizeMake(I.C / PLE_CONV_TG, n + I.NS, 1) threadsPerThreadgroup:MTLSizeMake(PLE_CONV_TG, 1, 1)];
     if (enc.dispatchType == MTLDispatchTypeConcurrent) [enc memoryBarrierWithScope:MTLBarrierScopeBuffers];
     I.keep_n = 0;
+    I.keep_path = 0;
 }
 
 size_t Ple::conv_state_bytes() const {
@@ -871,6 +901,7 @@ void Ple::set_host_state(const std::vector<int64_t>& hist, bool valid) {
     I.prepared_M = 0;
     I.marked = false;
     I.keep_n = 0;
+    I.keep_path = 0;
 }
 
 }  // namespace q4m

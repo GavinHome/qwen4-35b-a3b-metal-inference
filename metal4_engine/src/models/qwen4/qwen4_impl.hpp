@@ -73,7 +73,11 @@ struct DFlashQkvPrepParams { uint32_t M, Hq, Hkv, D, pos_start; float rope_theta
 struct DFlashCaptureParams { uint32_t M, D, num_targets, slot_idx, src_row_off, dst_row_off; };
 struct DFlashHiddenProjParams { uint32_t M, R, D; };
 struct DFlashBsTopkParams { uint32_t M, K; };
-struct Q4GdnCoreRtHost { float eps_qk, eps_norm; uint32_t Dk, Dv, M, flush_keep, flags, _pad; };
+struct Q4GdnCoreRtHost {
+    float eps_qk, eps_norm;
+    uint32_t Dk, Dv, M, flush_keep, flags, tree_info;
+    uint32_t keep_path, pad1, pad2, pad3;
+};
 struct ProjEditParams { uint32_t M, D, R, HC, slot_off, also_h; float scale; uint32_t _pad; };
 
 using mi::blocks::FullAttnParams;
@@ -423,7 +427,7 @@ struct Qwen4Model::Impl {
         float c1 = 1.0f;          // draft_conf() of d1
         // A verify call waiting for its commit (recorded at the start of the next command buffer): keep of vM rows.
         bool commit = false;
-        uint32_t keep = 0, vM = 0;
+        uint32_t keep = 0, vM = 0, keep_path = 0;
         std::vector<q4m::GdnVerify> gv;   // per recurrent layer
         static constexpr uint32_t kMaxVerifyCands = 4096u;
         id vlogits = nil, vargmax = nil;  // verify: logits float [kVerifyRows, V] (GPU-private), argmax uint [kVerifyRows] (shared)
@@ -563,7 +567,7 @@ struct Qwen4Model::Impl {
     // recorded and before its commit (the CPU-side inputs it reads may still be changed then).
     void run_chunk(const int* tokens, uint32_t M, bool last, double* gpu_ms, bool verify = false,
                    const std::function<void()>& before_commit = nullptr, bool write_vlogits = true,
-                   const Sampler* compact_sampler = nullptr);
+                   const Sampler* compact_sampler = nullptr, const q4m::TreeSpec* tree = nullptr);
     double enc_ms = 0.0;   // CPU time of the last run_chunk up to its last commit (MOMETAL_QWEN4_MTP_TRACE)
     bool alloc_kv_slab(uint32_t slab_idx, uint32_t num_pages, bool is_mtp);
     void trim_empty_kv_slabs(uint32_t min_keep_slabs, bool is_mtp);

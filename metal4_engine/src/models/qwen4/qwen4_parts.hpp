@@ -69,6 +69,15 @@ inline Q4W load_q4w(const mi::SafetensorsStore& st, const std::string& prefix) {
     return q;
 }
 
+// Lightweight 2-branch speculative tree specification (M <= 8 nodes, topological order).
+struct TreeSpec {
+    uint32_t tree_info = 0;    // 0 = linear; else (fork_parent & 0xF) | ((branch2_start & 0xF) << 4)
+    uint32_t depths_pack = 0;  // 0 = linear; else 4 bits/node depth (RoPE pos = pos + depth[i])
+    uint32_t mask_lo = 0;      // nodes 0..3: 8-bit ancestor bitmask per node
+    uint32_t mask_hi = 0;      // nodes 4..7: 8-bit ancestor bitmask per node
+    bool active() const noexcept { return tree_info != 0u; }
+};
+
 // Model dimensions, from config.json's text_config.
 struct Dims {
     uint32_t D = 2048;          // hidden_size
@@ -224,16 +233,16 @@ public:
     void reset();   // a new sequence: the token history reads as EOS and the conv state is zero
     // CPU: hashes the n-grams of the next M tokens, reads and dequantizes their table rows into a shared buffer, and
     // advances the token history. Call before encode for the same M tokens.
-    void prepare(const int* tokens, uint32_t M);
+    void prepare(const int* tokens, uint32_t M, uint32_t tree_info = 0);
     // GPU: h += ple(h) for the M prepared tokens (query from h, key and value from the n-gram rows, gated, plus the
     // dilated short conv over the gated result); advances the conv state.
-    void encode(id<MTLComputeCommandEncoder> enc, id h, uint32_t M);
+    void encode(id<MTLComputeCommandEncoder> enc, id h, uint32_t M, uint32_t tree_depths = 0);
     // Speculative verify. mark() before the prepare() of a verify call; after that call's encode, keep(n) and then
     // encode_keep(enc) leave the layer as if only the first n of its rows had been run: keep (CPU, before the next
     // prepare) resets the token history to the marked one advanced by those n tokens; encode_keep (before the next
     // encode) records the conv state's recomputation from the state before the call and those rows (no write to h).
     void mark();
-    void keep(uint32_t n);
+    void keep(uint32_t n, uint32_t keep_path = 0);
     void encode_keep(id<MTLComputeCommandEncoder> enc);
     // After mark() and the prepare() of M tokens (encoded or not, the GPU not yet run): the same M tokens with a new
     // last one. Recomputes the history and rewrites that row's n-gram embeddings in the prepared slot.

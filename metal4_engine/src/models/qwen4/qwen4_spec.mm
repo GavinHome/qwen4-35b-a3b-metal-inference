@@ -381,10 +381,11 @@ void Qwen4Model::Impl::encode_commit(id<MTLComputeCommandEncoder> enc) {
     if (!T.commit) return;
     for (const ExecStep& st : exec_steps) {
         const Layer& L = layers[st.layer_idx];
-        if (!L.attn) br.encode_gdn_commit(enc, L.gdn, gdn[static_cast<size_t>(st.state)], T.gv[static_cast<size_t>(st.state)], T.keep, T.vM);
+        if (!L.attn) br.encode_gdn_commit(enc, L.gdn, gdn[static_cast<size_t>(st.state)], T.gv[static_cast<size_t>(st.state)], T.keep, T.vM, T.keep_path);
     }
     for (auto& p : ples) p->encode_keep(enc);
     T.commit = false;
+    T.keep_path = 0u;
 }
 
 // The MTP layer on `rows` rows: hidden states hin rows [0, rows), token embeddings e rows [e_row0, e_row0 + rows), RoPE
@@ -789,9 +790,82 @@ void Qwen4Model::dflash_round(int anchor_token, Sampler* sampler, std::vector<in
     const double draft_gpu = ms;
     const auto w1 = std::chrono::steady_clock::now();
 
-    // 2. Verify M = k + 1 tokens in one target forward (fuses previous GDN tape flush and captures target hiddens).
-    const int k = static_cast<int>(vt.size()) - 1;
-    const uint32_t M = static_cast<uint32_t>(k + 1);
+    // 2. Stage 6 Lever 2: Adaptive 2-branch speculative tree verification (100% lossless greedy).
+    // When DFlash2 top-1 confidence at pos 0 or 1 is uncertain and top-2 candidate has strong probability mass,
+    // append the top-2 candidate as a 1-node rescue leaf (total M <= 8) verified in the SAME Metal 4 pass.
+    q4m::TreeSpec tree_spec{};
+    int tree_fork_bp = -1;
+    int tree_alt_idx = -1;
+    int tree_alt_tok = -1;
+    const int primary_k = static_cast<int>(vt.size()) - 1;
+    static const bool tree_disabled = (std::getenv("MOMETAL_DISABLE_TREE_VERIFY") != nullptr);
+    static const bool tree_aggressive = (std::getenv("MOMETAL_TREE_VERIFY_AGGRESSIVE") != nullptr);
+    const int tree_min_k = tree_aggressive ? 1 : 2;
+    const int tree_max_k = tree_aggressive ? 3 : 2;
+    const float tree_max_c1 = tree_aggressive ? 0.58f : 0.52f;
+    const float tree_min_palt = tree_aggressive ? 0.22f : 0.28f;
+    const bool any_sparse = I.br.qsa().sparse(static_cast<uint32_t>(old_pos), static_cast<uint32_t>(primary_k + 2));
+    if (!tree_disabled && is_greedy && !used_pld && !any_sparse &&
+        D.last_have_confs && D.buf_topk_out != nil && primary_k >= tree_min_k && primary_k <= tree_max_k &&
+        primary_k + 2 <= static_cast<int>(q4m::Branches::kDecodeRows) &&
+        old_pos + primary_k + 2 <= I.ctx_limit) {
+        // MoE-aware Bayes-optimal 2-branch fork strictly at bp=0 in the M=3->4 sweet spot (lowest marginal MoE cost
+        // ~+0.45 ms, avoids the M=2->3 kernel cliff and M>=5 expert-fanout overhead) when top-1 is uncertain
+        // (c1 <= 0.52) and top-2 carries strong probability mass (p_alt >= 0.28).
+        const int bp = 0;
+        const float c1 = D.last_confs[bp];
+        if (c1 >= 0.15f && c1 <= tree_max_c1) {
+            const auto* topk = static_cast<const LogitCand*>([(id<MTLBuffer>)D.buf_topk_out contents]);
+            const int cand_k = std::max(2, static_cast<int>(D.sel_top_k));
+            const int prim_tok = vt[static_cast<size_t>(bp + 1)];
+            const LogitCand* row = topk + static_cast<size_t>(bp) * static_cast<size_t>(cand_k);
+            float max_l = -INFINITY;
+            int best2_tok = -1;
+            float best2_l = -INFINITY;
+            for (int ci = 0; ci < cand_k; ++ci) {
+                const int tid = static_cast<int>(row[ci].id);
+                const float lg = row[ci].val;
+                if (!std::isfinite(lg)) continue;
+                if (lg > max_l) max_l = lg;
+                if (tid >= 0 && tid < V && tid != prim_tok && lg > best2_l) {
+                    best2_l = lg;
+                    best2_tok = tid;
+                }
+            }
+            if (best2_tok >= 0 && std::isfinite(max_l)) {
+                double z = 0.0;
+                for (int ci = 0; ci < cand_k; ++ci) {
+                    if (std::isfinite(row[ci].val)) z += std::exp(double(row[ci].val) - double(max_l));
+                }
+                const float p_alt = (z > 0.0) ? static_cast<float>(std::exp(double(best2_l) - double(max_l)) / z) : 0.0f;
+                if (p_alt >= tree_min_palt) {
+                    tree_fork_bp = bp;
+                    tree_alt_idx = primary_k + 1;
+                    tree_alt_tok = best2_tok;
+                    vt.push_back(best2_tok);
+                    tree_spec.tree_info = (static_cast<uint32_t>(bp) & 0xFu) | ((static_cast<uint32_t>(tree_alt_idx) & 0xFu) << 4u);
+                    uint32_t dp = 0u, mlo = 0u, mhi = 0u;
+                    const uint32_t M_tree = static_cast<uint32_t>(vt.size());
+                    for (uint32_t ni = 0u; ni < M_tree; ++ni) {
+                        const uint32_t d_i = (ni == static_cast<uint32_t>(tree_alt_idx)) ? static_cast<uint32_t>(bp + 1) : ni;
+                        const uint32_t mask_i = (ni == static_cast<uint32_t>(tree_alt_idx))
+                                                    ? (((1u << (bp + 1)) - 1u) | (1u << ni))
+                                                    : ((1u << (ni + 1u)) - 1u);
+                        dp |= (d_i & 0xFu) << (4u * ni);
+                        if (ni < 4u) mlo |= (mask_i & 0xFFu) << (8u * ni);
+                        else         mhi |= (mask_i & 0xFFu) << (8u * (ni - 4u));
+                    }
+                    tree_spec.depths_pack = dp;
+                    tree_spec.mask_lo = mlo;
+                    tree_spec.mask_hi = mhi;
+                }
+            }
+        }
+    }
+
+    // 2b. Verify M tokens in one target forward (fuses previous GDN tape flush and captures target hiddens).
+    const int k = primary_k;
+    const uint32_t M = static_cast<uint32_t>(vt.size());
     I.prepare_kv_write(old_pos, static_cast<int>(M), /*is_mtp=*/false);
     static const char* const prof_env = std::getenv("MOMETAL_QWEN4_PROFILE");
     I.prof_on = prof_env != nullptr;
@@ -799,7 +873,7 @@ void Qwen4Model::dflash_round(int anchor_token, Sampler* sampler, std::vector<in
     if (I.prof_verify) std::fill(std::begin(I.prof_ms), std::end(I.prof_ms), 0.0);
     const float v_margin = is_greedy ? 0.0f : sampler->compact_margin();
     I.run_chunk(vt.data(), M, true, &ms, /*verify=*/true, nullptr, /*write_vlogits=*/!is_greedy,
-                is_greedy ? nullptr : sampler);
+                is_greedy ? nullptr : sampler, tree_spec.active() ? &tree_spec : nullptr);
     if (I.prof_verify) {
         static const char* names[Impl::kProfCount] = {"commit", "tile", "ple", "loop", "hc mix", "gdn", "attn", "hc inject", "moe", "head", "mtp"};
         double sum = 0.0;
@@ -808,16 +882,60 @@ void Qwen4Model::dflash_round(int anchor_token, Sampler* sampler, std::vector<in
         std::fprintf(stderr, " | sum %.2f\n", sum);
     }
 
-    // 3. Exact lossless acceptance (greedy, optimal linear block verify with DraftDist, or deterministic PLD verify).
+    // 3. Exact lossless acceptance (greedy w/ optional 2-branch rescue, optimal linear block verify, or deterministic PLD).
     int n = 0;
     bool hit_eos_stop = false;
+    bool tree_rescued = false;
+    uint32_t win_keep_path = 0u;
+    std::vector<int> vt_win;
     const std::vector<int>& eos = I.info.eos_token_ids;
     auto is_eos = [&](int tok) { return std::find(eos.begin(), eos.end(), tok) != eos.end(); };
     if (is_greedy) {
         const uint32_t* a = static_cast<const uint32_t*>([(id<MTLBuffer>)I.mtp.vargmax contents]);
-        const auto res = mi::spec::verify_greedy_linear(k, vt.data(), a, eos, out_tokens);
-        n = res.accepted;
-        hit_eos_stop = res.hit_eos;
+        if (tree_spec.active()) {
+            // Walk primary chain; if it diverges right at tree_fork_bp and matches tree_alt_tok, rescue + emit bonus!
+            for (int j = 0; j < k; ++j) {
+                const int targ = static_cast<int>(a[j]);
+                if (targ == vt[static_cast<size_t>(j + 1)]) {
+                    out_tokens.push_back(targ);
+                    if (is_eos(targ)) { hit_eos_stop = true; break; }
+                    ++n;
+                } else if (j == tree_fork_bp && targ == tree_alt_tok) {
+                    tree_rescued = true;
+                    out_tokens.push_back(targ);
+                    if (is_eos(targ)) {
+                        hit_eos_stop = true;
+                        break;
+                    }
+                    ++n; // accepted alt_tok at depth bp + 1
+                    const int bonus = static_cast<int>(a[tree_alt_idx]);
+                    out_tokens.push_back(bonus);
+                    hit_eos_stop = is_eos(bonus);
+                    // Build winning token list [anchor, d_0..d_{bp-1}, alt_tok] and packed node path [0..bp, alt_idx]
+                    vt_win.reserve(static_cast<size_t>(n + 1));
+                    for (int p = 0; p <= tree_fork_bp; ++p) {
+                        vt_win.push_back(vt[static_cast<size_t>(p)]);
+                        win_keep_path |= (static_cast<uint32_t>(p) & 0xFu) << (4u * p);
+                    }
+                    vt_win.push_back(tree_alt_tok);
+                    win_keep_path |= (static_cast<uint32_t>(tree_alt_idx) & 0xFu) << (4u * (tree_fork_bp + 1));
+                    break;
+                } else {
+                    out_tokens.push_back(targ);
+                    hit_eos_stop = is_eos(targ);
+                    break;
+                }
+            }
+            if (!tree_rescued && !hit_eos_stop && n == k) {
+                const int bonus = static_cast<int>(a[k]);
+                out_tokens.push_back(bonus);
+                hit_eos_stop = is_eos(bonus);
+            }
+        } else {
+            const auto res = mi::spec::verify_greedy_linear(k, vt.data(), a, eos, out_tokens);
+            n = res.accepted;
+            hit_eos_stop = res.hit_eos;
+        }
     } else if (!used_pld) {
         // Linear block verification (Sun et al. 2024, Algorithm 2) with GPU-compacted target candidates.
         const DraftDist* dds = static_cast<const DraftDist*>([(id<MTLBuffer>)D.buf_draft_dists contents]);
@@ -893,28 +1011,62 @@ void Qwen4Model::dflash_round(int anchor_token, Sampler* sampler, std::vector<in
         }
     }
 
+    if (tree_rescued) {
+        // Relocate the 1 winning rescue-leaf KV row + DFlash2 capture row from alt_idx -> bp + 1 in a single tiny CB.
+        @autoreleasepool {
+            id<MTLCommandBuffer> rcb = (id<MTLCommandBuffer>)I.ctx.new_unretained_command_buffer();
+            id<MTLComputeCommandEncoder> renc = [rcb computeCommandEncoderWithDispatchType:MTLDispatchTypeConcurrent];
+            const uint32_t src_tok = static_cast<uint32_t>(old_pos + tree_alt_idx);
+            const uint32_t dst_tok = static_cast<uint32_t>(old_pos + tree_fork_bp + 1);
+            for (const Impl::ExecStep& st : I.exec_steps) {
+                const Impl::Layer& L = I.layers[st.layer_idx];
+                if (L.attn) {
+                    const q4m::KvCache& kc = I.kv[static_cast<size_t>(st.state)];
+                    if (!I.ctx.supports_residency_set()) I.use_kv_slab_resources(renc, kc, I.kv_pool.num_slabs(), true);
+                    I.br.encode_kv_copy_token(renc, L.at, kc, I.buf_kv_pt, src_tok, dst_tok);
+                }
+            }
+            const size_t cap_row_bytes = static_cast<size_t>(c.target_layer_ids.size()) * I.dims.D * sizeof(uint16_t);
+            I.br.encode_copy_f32(renc, D.buf_capture, static_cast<size_t>(tree_alt_idx) * cap_row_bytes,
+                                 D.buf_capture, static_cast<size_t>(tree_fork_bp + 1) * cap_row_bytes,
+                                 static_cast<uint32_t>(cap_row_bytes / 4u));
+            [renc endEncoding];
+            [rcb commit];
+            // Wait only when src_tok and dst_tok span different KV pages (so truncate_seq won't reclaim src's page early).
+            // Same-page relocations execute in-order on the serial command queue ahead of the next draft CB with zero CPU stall.
+            if ((src_tok >> RadixKvPool::PAGE_SHIFT) != (dst_tok >> RadixKvPool::PAGE_SHIFT)) {
+                mi::CompletionSync::wait(rcb, /*low_latency_spin=*/true);
+                MetalContext::check_command_buffer(rcb, "qwen4 tree-rescue relocate");
+                ms += q4m::cb_gpu_ms(rcb);
+            }
+        }
+    }
+
+    const int* commit_toks = tree_rescued ? vt_win.data() : vt.data();
     const auto w2 = std::chrono::steady_clock::now();
     const double draft_wall_ms = std::chrono::duration<double, std::milli>(w1 - w0).count();
     const double verify_wall_ms = std::chrono::duration<double, std::milli>(w2 - w1).count();
     if (!used_pld && D.last_have_confs) {
-        D.dyn.observe(k, n, D.last_confs);
+        D.dyn.observe(k, tree_rescued ? tree_fork_bp : n, D.last_confs);
     }
     if (trace) {
-        std::fprintf(stderr, "[dflash] pos %d k %d accepted %d%s | draft wall %.3f gpu %.3f | verify wall %.3f gpu %.3f enc %.3f ms\n",
-                     old_pos, k, n, used_pld ? " [pld]" : "", draft_wall_ms, draft_gpu,
-                     verify_wall_ms, ms - draft_gpu, I.enc_ms);
+        std::fprintf(stderr, "[dflash] pos %d k %d accepted %d%s%s | draft wall %.3f gpu %.3f | verify wall %.3f gpu %.3f enc %.3f ms\n",
+                     old_pos, k, n, used_pld ? " [pld]" : "",
+                     tree_spec.active() ? (tree_rescued ? " [tree-RESCUE]" : " [tree]") : "",
+                     draft_wall_ms, draft_gpu, verify_wall_ms, ms - draft_gpu, I.enc_ms);
     }
 
-    for (auto& p : I.ples) p->keep(static_cast<uint32_t>(n + 1));
-    D.note(vt.data(), static_cast<size_t>(n + 1));
-    I.push_history(vt.data(), static_cast<size_t>(n + 1), /*reset_cursor=*/false);
+    for (auto& p : I.ples) p->keep(static_cast<uint32_t>(n + 1), win_keep_path);
+    D.note(commit_toks, static_cast<size_t>(n + 1));
+    I.push_history(commit_toks, static_cast<size_t>(n + 1), /*reset_cursor=*/false);
     I.mtp.commit = true;
     I.mtp.keep = static_cast<uint32_t>(n + 1);
+    I.mtp.keep_path = win_keep_path;
     I.mtp.vM = M;
     D.pending_commit = n + 1;
     D.pending_pos = old_pos;
     I.pos += n + 1;
-    I.kv_pool.commit_tokens(I.active_kv_pages, old_pos, vt.data(), n + 1, 0, 0);
+    I.kv_pool.commit_tokens(I.active_kv_pages, old_pos, commit_toks, n + 1, 0, 0);
     I.kv_pool.truncate_seq(I.active_kv_pages, old_pos + n + 1);
     I.sync_page_table_gpu(false, static_cast<size_t>(old_pos >> RadixKvPool::PAGE_SHIFT));
     if (stats != nullptr) {

@@ -54,8 +54,8 @@ void Ple::init(id<MTLDevice>, const std::string&, const mi::SafetensorsStore&, c
     no_part();
 }
 void Ple::reset() { no_part(); }
-void Ple::prepare(const int*, uint32_t) { no_part(); }
-void Ple::encode(id<MTLComputeCommandEncoder>, id, uint32_t) { no_part(); }
+void Ple::prepare(const int*, uint32_t, uint32_t) { no_part(); }
+void Ple::encode(id<MTLComputeCommandEncoder>, id, uint32_t, uint32_t) { no_part(); }
 size_t Ple::conv_state_bytes() const { no_part(); }
 id Ple::conv_state_buf() const { no_part(); }
 void Ple::get_host_state(std::vector<int64_t>&, bool&) const { no_part(); }

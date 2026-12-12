@@ -490,6 +490,14 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME test_m4_moe_q3_parity COMMAND test_m4_moe_q3_parity)
 
+    add_executable(test_m4_tree_verify tests/test_m4_tree_verify.mm)
+    target_link_libraries(test_m4_tree_verify PRIVATE mometal_core)
+    mometal_target_defaults(test_m4_tree_verify)
+    if(TARGET mometal_shaders)
+        add_dependencies(test_m4_tree_verify mometal_shaders)
+    endif()
+    add_test(NAME test_m4_tree_verify COMMAND test_m4_tree_verify)
+
     # Qwen4 end-to-end harness (not a test): prefill logits, teacher-forced and greedy decode, and perplexity on the full
     # model, written to files for comparison with mlx-lm. See the header of tests/qwen4_e2e.mm.
     add_executable(qwen4_e2e tests/qwen4_e2e.mm)

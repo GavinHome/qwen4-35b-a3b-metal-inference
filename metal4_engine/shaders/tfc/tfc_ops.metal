@@ -172,7 +172,7 @@ kernel void tfc_mtp_pick(
 // ============================================================================
 // 4. Two-Tier TFC PLE Gate & Dilated Causal Conv (Tier-1 NV register template)
 // ============================================================================
-struct TfcPleRt { uint M; float eps; uint state_valid; uint dil; };
+struct TfcPleRt { uint M; float eps; uint state_valid; uint dil; uint tree_depths; uint keep_path; };
 
 template <uint NV>
 kernel void tfc_ple_gate_impl(
@@ -276,11 +276,17 @@ kernel void tfc_ple_conv(
     const uint c = gid.x, r = gid.y;
     if (c >= C) return;
     if (r < p.M) {
+        const uint d_r = (p.tree_depths != 0u) ? ((p.tree_depths >> (4u * r)) & 0xFu) : r;
         float acc = 0.0f;
         for (uint j = 0u; j < TAPS; ++j) {
-            const uint f = r + j * DIL;
-            const float x = (f >= NS) ? NC[ulong(f - NS) * C + c]
-                                      : ((p.state_valid != 0u) ? ST_IN[ulong(f) * C + c] : 0.0f);
+            float x;
+            if (j == TAPS - 1u) {
+                x = NC[ulong(r) * C + c];
+            } else {
+                const uint f = d_r + j * DIL;
+                x = (f >= NS) ? NC[ulong(f - NS) * C + c]
+                              : ((p.state_valid != 0u) ? ST_IN[ulong(f) * C + c] : 0.0f);
+            }
             acc = fma(CW[c * TAPS + j], x, acc);
         }
         const uint s = c / D, d = c - s * D;
@@ -288,8 +294,14 @@ kernel void tfc_ple_conv(
         const ulong o = ulong(r) * C + c;
         H[o] = H[o] + (gated + tfc_silu(acc));
     } else if (r < p.M + NS) {
-        const float x = (r >= NS) ? NC[ulong(r - NS) * C + c]
-                                  : ((p.state_valid != 0u) ? ST_IN[ulong(r) * C + c] : 0.0f);
+        float x;
+        if (r >= NS) {
+            const uint step = r - NS;
+            const uint src_r = (p.keep_path != 0u) ? ((p.keep_path >> (4u * step)) & 0xFu) : step;
+            x = NC[ulong(src_r) * C + c];
+        } else {
+            x = (p.state_valid != 0u) ? ST_IN[ulong(r) * C + c] : 0.0f;
+        }
         ST_OUT[ulong(r - p.M) * C + c] = x;
     }
 }

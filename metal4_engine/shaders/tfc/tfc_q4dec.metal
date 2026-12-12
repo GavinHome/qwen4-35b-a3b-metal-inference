@@ -41,16 +41,22 @@ struct TfcQ4dUnifiedAttnParams {
 };
 
 struct TfcQ4dGdnCoreRt {
-    float eps_qk; float eps_norm; uint Dk; uint Dv; uint M; uint flush_keep; uint flags; uint _pad;
+    float eps_qk; float eps_norm; uint Dk; uint Dv; uint M; uint flush_keep; uint flags; uint tree_info;
+    uint keep_path; uint pad1; uint pad2; uint pad3;
 };
 
 struct TfcQ4dAttnPrepRt {
-    uint M, pos, rotary_dim, proj_stride, k_off, ring_mask, do_q, pad;
+    uint M, pos, rotary_dim, proj_stride, k_off, ring_mask, do_q, tree_depths;
     float rope_theta, eps;
 };
 
 struct TfcQ4dKvCopyPageParams { uint src_entry; uint dst_entry; uint num_tokens; uint copy_bkeys; };
+struct TfcQ4dKvCopyTokenParams { uint src_tok; uint dst_tok; uint ring_mask; uint rotary_dim; float rope_theta; float eps; uint has_qsa; uint pad0; };
 struct TfcQ4dKvPagedTransferParams { uint start_tok; uint num_tokens; uint dir; uint has_bkeys; };
+
+inline uint q4d_gdn_path_row(uint step, uint keep_path) {
+    return (keep_path == 0u) ? step : ((keep_path >> (4u * step)) & 0xFu);
+}
 
 // ============================================================================
 // Shared RoPE & Unaligned Load Helpers
@@ -792,7 +798,9 @@ inline void q4d_attn_dec_body(
     const uint HQ = kQ4dHq, HKV = kQ4dHkv, GQA = HQ / HKV;
     const uint kv_h = tgid.x, sp = tgid.y, qt = tgid.z;
     const uint qh = kv_h * GQA + sg;
-    const uint kv_end = p.q_start_pos + qt + 1u;
+    const bool is_tree = (p.mask_mode == 1u);
+    const uint kv_end = is_tree ? (p.q_start_pos + p.Q_batch) : (p.q_start_pos + qt + 1u);
+    const uint node_mask = is_tree ? (((qt < 4u ? p.min_q_pos : p.max_q_pos) >> ((qt & 3u) * 8u)) & 0xFFu) : 0xFFu;
     const uint S = p.num_splits;
     const uint chunk = ((p.kv_len + S - 1u) / S + 7u) & ~7u;
     const uint t_start = min(kv_end, sp * chunk);
@@ -812,7 +820,9 @@ inline void q4d_attn_dec_body(
         float sc[BK];
         float tmax = -INFINITY;
         Q4D_UNROLL for (uint b = 0u; b < BK; ++b) {
-            if (b < n_valid) {
+            const uint kpos = t0 + b;
+            const bool allow = (b < n_valid) && (!is_tree || kpos < p.q_start_pos || ((node_mask >> (kpos - p.q_start_pos)) & 1u) != 0u);
+            if (allow) {
                 const half4 k0 = *(const threadgroup half4*)(&sK[b][d0]);
                 const half4 k1 = *(const threadgroup half4*)(&sK[b][d0 + 4u]);
                 const float s = simd_sum(dot(q0, float4(k0)) + dot(q1, float4(k1)));
@@ -828,7 +838,7 @@ inline void q4d_attn_dec_body(
                 o0 *= alpha; o1 *= alpha; row_sum *= alpha; row_max = tmax;
             }
             Q4D_UNROLL for (uint b = 0u; b < BK; ++b) {
-                if (b < n_valid) {
+                if (b < n_valid && sc[b] > -INFINITY) {
                     const float pw = exp2(sc[b] - row_max);
                     row_sum += pw;
                     const half4 v0 = *(const threadgroup half4*)(&sV[b][d0]);
@@ -1084,6 +1094,7 @@ inline void q4d_attn_prep_body(
     const uint g = tgid.x, t = tgid.y;
     if (t >= p.M) return;
     const uint tok = p.pos + t;
+    const uint rope_tok = (p.tree_depths == 0u) ? tok : (p.pos + ((p.tree_depths >> (4u * t)) & 0xFu));
 
     if (g < HQ) {
         const device float* src = q_proj + ((ulong)t * HQ + g) * (2u * D);
@@ -1099,7 +1110,7 @@ inline void q4d_attn_prep_body(
         }
         const float inv_rms = rsqrt(simd_sum(sq) / float(D) + p.eps);
         for (uint i = 0u; i < 8u; ++i) v[i] = v[i] * inv_rms * tfc_bf16f(q_norm[i * 32u + lane]);
-        q4d_rope_regs(v, p.rotary_dim, p.rope_theta, int(tok), lane);
+        q4d_rope_regs(v, p.rotary_dim, p.rope_theta, int(rope_tok), lane);
         device float* qdst = q_out + ((ulong)t * HQ + g) * D;
         for (uint i = 0u; i < 8u; ++i) qdst[i * 32u + lane] = v[i];
         return;
@@ -1119,7 +1130,7 @@ inline void q4d_attn_prep_body(
         }
         const float inv_rms = rsqrt(simd_sum(sq) / float(D) + p.eps);
         for (uint i = 0u; i < 8u; ++i) kv[i] = kv[i] * inv_rms * tfc_bf16f(k_norm[i * 32u + lane]);
-        q4d_rope_regs(kv, p.rotary_dim, p.rope_theta, int(tok), lane);
+        q4d_rope_regs(kv, p.rotary_dim, p.rope_theta, int(rope_tok), lane);
 
         if (!PAGED) {
             const ulong row = (ulong)tok * HKV + h;
@@ -1282,6 +1293,88 @@ kernel void tfc_q4d_kv_copy_page(
     }
 }
 
+// Relocates 1 winning tree-branch token (src_tok -> dst_tok) in paged KV slabs + QSA ring/bkeys.
+// Grid: (HKV + 1, 1, 1), TG: (32, 1, 1).
+template <typename BkT>
+kernel void tfc_q4d_kv_copy_token_paged_impl(
+    constant TfcQ4KvSlabTableRW& slabs [[buffer(0)]], const device uint* phys_pt [[buffer(1)]],
+    device float* qsa_ring [[buffer(2)]], const device ushort* qsa_k_ln [[buffer(3)]],
+    constant TfcQ4dKvCopyTokenParams& p [[buffer(4)]],
+    uint tgid [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]])
+{
+    const uint HKV = kQ4dHkv, kv_bits = kQ4dKvBits, CR = kQ4dQsaCr;
+    constexpr uint ID = 128u;
+    if (p.src_tok == p.dst_tok) return;
+    if (tgid < HKV) {
+        const uint RB = (kv_bits == 16u) ? 512u : ((kv_bits == 8u) ? 256u : 128u);
+        const uint NU4 = RB >> 4u;
+        const uint se = phys_pt[p.src_tok >> MOMETAL_KV_PAGE_SHIFT];
+        const uint de = phys_pt[p.dst_tok >> MOMETAL_KV_PAGE_SHIFT];
+        const uint ss = kv_slab_idx(se), spg = kv_slot_idx(se), st = p.src_tok & MOMETAL_KV_PAGE_MASK;
+        const uint ds = kv_slab_idx(de), dpg = kv_slot_idx(de), dt = p.dst_tok & MOMETAL_KV_PAGE_MASK;
+        const ulong srow = ((ulong)spg * HKV + tgid) * 32ul + st;
+        const ulong drow = ((ulong)dpg * HKV + tgid) * 32ul + dt;
+        const device uint4* sk = (const device uint4*)(slabs.k_slab[ss] + srow * RB);
+        const device uint4* sv = (const device uint4*)(slabs.v_slab[ss] + srow * RB);
+        device uint4* dk = (device uint4*)(slabs.k_slab[ds] + drow * RB);
+        device uint4* dv = (device uint4*)(slabs.v_slab[ds] + drow * RB);
+        for (uint i = lane; i < NU4; i += 32u) { dk[i] = sk[i]; dv[i] = sv[i]; }
+        if (kv_bits < 16u && lane < 4u) {
+            slabs.ks_slab[ds][drow * 4ul + lane] = slabs.ks_slab[ss][srow * 4ul + lane];
+            slabs.vs_slab[ds][drow * 4ul + lane] = slabs.vs_slab[ss][srow * 4ul + lane];
+        }
+        return;
+    }
+    if (tgid == HKV && p.has_qsa != 0u && CR > 0u) {
+        const device float* rsrc = qsa_ring + (ulong)(p.src_tok & p.ring_mask) * ID;
+        device float* rdst = qsa_ring + (ulong)(p.dst_tok & p.ring_mask) * ID;
+        for (uint i = 0u; i < 4u; ++i) rdst[i * 32u + lane] = rsrc[i * 32u + lane];
+        if ((p.dst_tok % CR) == CR - 1u) {
+            const uint first = p.dst_tok + 1u - CR;
+            float v[4];
+            float sq = 0.0f;
+            for (uint i = 0u; i < 4u; ++i) {
+                float acc = 0.0f;
+                for (uint r = 0u; r < CR; ++r) {
+                    const uint row = first + r;
+                    const float x = qsa_ring[(ulong)(row & p.ring_mask) * ID + i * 32u + lane];
+                    acc = (r == 0u) ? x : (acc + x);
+                }
+                v[i] = acc / float(CR);
+                sq = fma(v[i], v[i], sq);
+            }
+            const float inv_rms = rsqrt(simd_sum(sq) / float(ID) + p.eps);
+            for (uint i = 0u; i < 4u; ++i) v[i] = v[i] * inv_rms * tfc_bf16f(qsa_k_ln[i * 32u + lane]);
+            q4d_qsa_rope(v, p.rotary_dim, p.rope_theta, first, lane);
+            const uint bk_entry = phys_pt[p.dst_tok >> MOMETAL_KV_PAGE_SHIFT];
+            const uint bk_sidx = kv_slab_idx(bk_entry);
+            const uint bk_pg = kv_slot_idx(bk_entry);
+            const uint bk_in_pg = (p.dst_tok & MOMETAL_KV_PAGE_MASK) >> 2u;
+            device BkT* bdst = (device BkT*)(slabs.bk_slab[bk_sidx]) + ((ulong)bk_pg * 8ul + bk_in_pg) * ID;
+            for (uint i = 0u; i < 4u; ++i) q4d_store_bk_elem(bdst, i * 32u + lane, v[i]);
+        }
+    }
+}
+
+template [[host_name("tfc_q4d_kv_copy_token_paged_f32")]] kernel void tfc_q4d_kv_copy_token_paged_impl<float>(constant TfcQ4KvSlabTableRW&, const device uint*, device float*, const device ushort*, constant TfcQ4dKvCopyTokenParams&, uint, uint);
+template [[host_name("tfc_q4d_kv_copy_token_paged_f16")]] kernel void tfc_q4d_kv_copy_token_paged_impl<half>(constant TfcQ4KvSlabTableRW&, const device uint*, device float*, const device ushort*, constant TfcQ4dKvCopyTokenParams&, uint, uint);
+
+kernel void tfc_q4d_kv_copy_token_flat(
+    device half* k_cache [[buffer(0)]], device half* v_cache [[buffer(1)]],
+    constant TfcQ4dKvCopyTokenParams& p [[buffer(2)]],
+    uint tgid [[threadgroup_position_in_grid]], uint lane [[thread_index_in_simdgroup]])
+{
+    const uint HKV = kQ4dHkv;
+    if (p.src_tok == p.dst_tok || tgid >= HKV) return;
+    const ulong srow = ((ulong)p.src_tok * HKV + tgid) * 256ul;
+    const ulong drow = ((ulong)p.dst_tok * HKV + tgid) * 256ul;
+    const device uint4* sk = (const device uint4*)(k_cache + srow);
+    const device uint4* sv = (const device uint4*)(v_cache + srow);
+    device uint4* dk = (device uint4*)(k_cache + drow);
+    device uint4* dv = (device uint4*)(v_cache + drow);
+    for (uint i = lane; i < 32u; i += 32u) { dk[i] = sk[i]; dv[i] = sv[i]; }
+}
+
 kernel void tfc_q4d_kv_paged_transfer(
     constant TfcQ4KvSlabTableRW& slabs [[buffer(0)]], const device uint* phys_pt [[buffer(1)]],
     device uchar* flat_k [[buffer(2)]], device uchar* flat_v [[buffer(3)]],
@@ -1374,16 +1467,16 @@ kernel void tfc_q4d_gdn_core_impl(
         if (tid < 3u * 128u) {
             const int fk = int(p.flush_keep);
             const int i0 = fk - 3, i1 = fk - 2, i2 = fk - 1;
-            t0 = (i0 < 0) ? conv_state_in[(uint)(i0 + 3) * C + c] : qkv_prev[(ulong)i0 * C + c];
-            t1 = (i1 < 0) ? conv_state_in[(uint)(i1 + 3) * C + c] : qkv_prev[(ulong)i1 * C + c];
-            t2 = (i2 < 0) ? conv_state_in[(uint)(i2 + 3) * C + c] : qkv_prev[(ulong)i2 * C + c];
+            t0 = (i0 < 0) ? conv_state_in[(uint)(i0 + 3) * C + c] : qkv_prev[(ulong)q4d_gdn_path_row(uint(i0), p.keep_path) * C + c];
+            t1 = (i1 < 0) ? conv_state_in[(uint)(i1 + 3) * C + c] : qkv_prev[(ulong)q4d_gdn_path_row(uint(i1), p.keep_path) * C + c];
+            t2 = (i2 < 0) ? conv_state_in[(uint)(i2 + 3) * C + c] : qkv_prev[(ulong)q4d_gdn_path_row(uint(i2), p.keep_path) * C + c];
             if (!write_final && (part == 2u || hv % GQ == 0u)) {
                 conv_state_out[c] = t0; conv_state_out[C + c] = t1; conv_state_out[2u * C + c] = t2;
             }
         }
         if (p.M == 0u) {
             for (uint fr = 0u; fr < p.flush_keep; ++fr) {
-                const ulong tb = (ulong)fr * TAPE_ROW;
+                const ulong tb = (ulong)q4d_gdn_path_row(fr, p.keep_path) * TAPE_ROW;
                 const float4 kv = *((const device float4*)(tape_prev + tb + hk * DK + base_k));
                 const float4 vv = *((const device float4*)(tape_prev + tb + KEY + hv * DV + dv0));
                 const float g = tape_prev[tb + KEY + HV * DV + hv];
@@ -1418,15 +1511,22 @@ kernel void tfc_q4d_gdn_core_impl(
     if (tid == 3u * 128u) { neg_ea = -exp(tfc_bf16f(A_log[hv])); dtb = tfc_bf16f(dt_bias[hv]); }
     const float inv_scale = rsqrt(float(p.Dk));
     const float qk_scale = (part == 1u) ? inv_scale : (inv_scale * inv_scale);
+    const bool has_tree = (CHUNK >= 8u && p.tree_info != 0u);
+    const uint fork_p = p.tree_info & 0xFu;
+    const uint br2_start = (p.tree_info >> 4u) & 0xFu;
+    float t0_bp = t0, t1_bp = t1, t2_bp = t2;
+    float4 s0_bp = s0, s1_bp = s1, s2_bp = s2, s3_bp = s3;
 
     for (uint t0_blk = 0u; t0_blk < p.M; t0_blk += CHUNK) {
         const uint mb = min(CHUNK, p.M - t0_blk);
         if (tid < 3u * 128u) {
             for (uint lt = 0u; lt < mb; ++lt) {
                 const uint t = t0_blk + lt;
+                if (has_tree && t == br2_start) { t0 = t0_bp; t1 = t1_bp; t2 = t2_bp; }
                 const float x = qkv_in[(ulong)t * C + c];
                 const float sv = tfc_silu(fma(t0, w0, fma(t1, w1, fma(t2, w2, x * w3))));
                 t0 = t1; t1 = t2; t2 = x;
+                if (has_tree && t == fork_p) { t0_bp = t0; t1_bp = t1; t2_bp = t2; }
                 if (part == 0u) {
                     s_q[lt][i] = sv;
                     const float sq = simd_sum(sv * sv);
@@ -1472,7 +1572,7 @@ kernel void tfc_q4d_gdn_core_impl(
 
         if (t0_blk == 0u && p.flush_keep > 0u) {
             for (uint fr = 0u; fr < p.flush_keep; ++fr) {
-                const ulong tb = (ulong)fr * TAPE_ROW;
+                const ulong tb = (ulong)q4d_gdn_path_row(fr, p.keep_path) * TAPE_ROW;
                 const float4 kv = *((const device float4*)(tape_prev + tb + hk * DK + base_k));
                 const float4 vv = *((const device float4*)(tape_prev + tb + KEY + hv * DV + dv0));
                 const float g = tape_prev[tb + KEY + HV * DV + hv];
@@ -1490,6 +1590,8 @@ kernel void tfc_q4d_gdn_core_impl(
             }
         }
         for (uint lt = 0u; lt < mb; ++lt) {
+            const uint t = t0_blk + lt;
+            if (has_tree && t == br2_start) { s0 = s0_bp; s1 = s1_bp; s2 = s2_bp; s3 = s3_bp; }
             const float g = s_gb[lt][0], beta = s_gb[lt][1];
             const float4 kv = *((const threadgroup float4*)(s_k[lt] + base_k));
             const float4 qv = *((const threadgroup float4*)(s_q[lt] + base_k));
@@ -1498,6 +1600,7 @@ kernel void tfc_q4d_gdn_core_impl(
             const float d0 = simd_sum(dot(s0, kv)), d1 = simd_sum(dot(s1, kv)), d2 = simd_sum(dot(s2, kv)), d3 = simd_sum(dot(s3, kv));
             const float del0 = (vv.x - d0) * beta, del1 = (vv.y - d1) * beta, del2 = (vv.z - d2) * beta, del3 = (vv.w - d3) * beta;
             s0 = fma(kv, float4(del0), s0); s1 = fma(kv, float4(del1), s1); s2 = fma(kv, float4(del2), s2); s3 = fma(kv, float4(del3), s3);
+            if (has_tree && t == fork_p) { s0_bp = s0; s1_bp = s1; s2_bp = s2; s3_bp = s3; }
             if (p.eps_norm >= 0.0f) {
                 const float o0 = simd_sum(dot(s0, qv)), o1 = simd_sum(dot(s1, qv)), o2 = simd_sum(dot(s2, qv)), o3 = simd_sum(dot(s3, qv));
                 if (lane == 0u) { s_y[lt][dv0] = o0; s_y[lt][dv0 + 1u] = o1; s_y[lt][dv0 + 2u] = o2; s_y[lt][dv0 + 3u] = o3; }
@@ -1566,9 +1669,9 @@ kernel void tfc_q4d_gdn_core_512(
             if (tid < 3u * 128u) {
                 const int fk = int(p.flush_keep);
                 const int i0 = fk - 3, i1 = fk - 2, i2 = fk - 1;
-                t0 = (i0 < 0) ? conv_state_in[(uint)(i0 + 3) * C + c] : qkv_prev[(ulong)i0 * C + c];
-                t1 = (i1 < 0) ? conv_state_in[(uint)(i1 + 3) * C + c] : qkv_prev[(ulong)i1 * C + c];
-                t2 = (i2 < 0) ? conv_state_in[(uint)(i2 + 3) * C + c] : qkv_prev[(ulong)i2 * C + c];
+                t0 = (i0 < 0) ? conv_state_in[(uint)(i0 + 3) * C + c] : qkv_prev[(ulong)q4d_gdn_path_row(uint(i0), p.keep_path) * C + c];
+                t1 = (i1 < 0) ? conv_state_in[(uint)(i1 + 3) * C + c] : qkv_prev[(ulong)q4d_gdn_path_row(uint(i1), p.keep_path) * C + c];
+                t2 = (i2 < 0) ? conv_state_in[(uint)(i2 + 3) * C + c] : qkv_prev[(ulong)q4d_gdn_path_row(uint(i2), p.keep_path) * C + c];
                 if (!write_final && (part == 2u || hv % GQ == 0u)) {
                     conv_state_out[c] = t0; conv_state_out[C + c] = t1; conv_state_out[2u * C + c] = t2;
                 }
@@ -1588,12 +1691,18 @@ kernel void tfc_q4d_gdn_core_512(
         if (p.M > 0u) {
             float neg_ea = 0.0f, dtb = 0.0f;
             if (tid == 3u * 128u) { neg_ea = -exp(tfc_bf16f(A_log[hv])); dtb = tfc_bf16f(dt_bias[hv]); }
+            const bool has_tree = (p.tree_info != 0u);
+            const uint fork_p = p.tree_info & 0xFu;
+            const uint br2_start = (p.tree_info >> 4u) & 0xFu;
+            float t0_bp = t0, t1_bp = t1, t2_bp = t2;
             for (uint t = 0u; t < p.M; ++t) {
                 float sv = 0.0f;
                 if (tid < 3u * 128u) {
+                    if (has_tree && t == br2_start) { t0 = t0_bp; t1 = t1_bp; t2 = t2_bp; }
                     const float x = qkv_in[(ulong)t * C + c];
                     sv = tfc_silu(fma(t0, w0, fma(t1, w1, fma(t2, w2, x * w3))));
                     t0 = t1; t1 = t2; t2 = x;
+                    if (has_tree && t == fork_p) { t0_bp = t0; t1_bp = t1; t2_bp = t2; }
                     if (part < 2u) {
                         const float sq = simd_sum(sv * sv);
                         if (lane == 0u) s_sq[sg] = sq;
@@ -1643,7 +1752,7 @@ kernel void tfc_q4d_gdn_core_512(
         float4 s3 = *((const device float4*)(state + st_base + 3u * DK));
         if (p.flush_keep > 0u) {
             for (uint fr = 0u; fr < p.flush_keep; ++fr) {
-                const ulong tb = (ulong)fr * TAPE_ROW;
+                const ulong tb = (ulong)q4d_gdn_path_row(fr, p.keep_path) * TAPE_ROW;
                 const float4 kv = *((const device float4*)(tape_prev + tb + hk * DK + base_k));
                 const float4 vv = *((const device float4*)(tape_prev + tb + KEY + hv * DV + dv0));
                 const float g = tape_prev[tb + KEY + HV * DV + hv];
@@ -1660,7 +1769,12 @@ kernel void tfc_q4d_gdn_core_512(
                 *((device float4*)(state_out + st_base + 3u * DK)) = s3;
             }
         }
+        const bool has_tree_s = (p.tree_info != 0u);
+        const uint fork_ps = p.tree_info & 0xFu;
+        const uint br2_starts = (p.tree_info >> 4u) & 0xFu;
+        float4 s0_bp = s0, s1_bp = s1, s2_bp = s2, s3_bp = s3;
         for (uint t = 0u; t < p.M; ++t) {
+            if (has_tree_s && t == br2_starts) { s0 = s0_bp; s1 = s1_bp; s2 = s2_bp; s3 = s3_bp; }
             const float g = s_gb[t][0], beta = s_gb[t][1];
             const float4 kv = float4(s_k[t][base_k], s_k[t][base_k + 1u], s_k[t][base_k + 2u], s_k[t][base_k + 3u]);
             const float4 qv = float4(s_q[t][base_k], s_q[t][base_k + 1u], s_q[t][base_k + 2u], s_q[t][base_k + 3u]);
@@ -1669,6 +1783,7 @@ kernel void tfc_q4d_gdn_core_512(
             const float d0 = simd_sum(dot(s0, kv)), d1 = simd_sum(dot(s1, kv)), d2 = simd_sum(dot(s2, kv)), d3 = simd_sum(dot(s3, kv));
             const float del0 = (vv.x - d0) * beta, del1 = (vv.y - d1) * beta, del2 = (vv.z - d2) * beta, del3 = (vv.w - d3) * beta;
             s0 = fma(kv, float4(del0), s0); s1 = fma(kv, float4(del1), s1); s2 = fma(kv, float4(del2), s2); s3 = fma(kv, float4(del3), s3);
+            if (has_tree_s && t == fork_ps) { s0_bp = s0; s1_bp = s1; s2_bp = s2; s3_bp = s3; }
             if (p.eps_norm >= 0.0f) {
                 const float o0 = simd_sum(dot(s0, qv)), o1 = simd_sum(dot(s1, qv)), o2 = simd_sum(dot(s2, qv)), o3 = simd_sum(dot(s3, qv));
                 if (lane == 0u) { s_y[t][dv0] = o0; s_y[t][dv0 + 1u] = o1; s_y[t][dv0 + 2u] = o2; s_y[t][dv0 + 3u] = o3; }
