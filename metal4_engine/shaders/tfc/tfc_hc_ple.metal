@@ -304,7 +304,7 @@ kernel void tfc_hc_downv_impl(
     uint lane [[thread_index_in_simdgroup]],
     uint sg   [[simdgroup_index_in_threadgroup]]
 ) {
-    constexpr uint RB = 4u, SPS = 4u;
+    constexpr uint RB = 4u, SPS = 2u;
     const uint D = FC_HP_DIM_D, HC = FC_HP_HC, R = FC_HP_DIM_N;
     const uint N = R + (COMBINE ? HC : 0u);
     const uint K = HC * D, KB = K >> 1u, G = K >> 6u, SPAN = D / SPS;
@@ -443,7 +443,7 @@ kernel void tfc_hc_upv_gpr32_impl(
     uint lane [[thread_index_in_simdgroup]],
     uint sg   [[simdgroup_index_in_threadgroup]]
 ) {
-    constexpr uint NSG = 8u;
+    constexpr uint NSG = 4u;
     const uint D = FC_HP_DIM_D, HC = FC_HP_HC, R = FC_HP_DIM_N;
     const uint GPR = R >> 5u, G = R >> 6u, DPS = 32u / GPR, KB = R >> 1u, K = HC * D, R4 = R >> 2u;
     const uint q = lane % GPR, j = lane / GPR, d = (tg * NSG + sg) * DPS + j;

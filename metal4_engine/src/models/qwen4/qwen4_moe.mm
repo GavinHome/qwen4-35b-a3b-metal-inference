@@ -99,6 +99,8 @@ struct Core {
     bool q3_ready = false;
     bool q3_nax_active = false;
     id<MTLComputePipelineState> f_q3_gu1 = nil, f_q3_gu = nil;
+    id<MTLComputePipelineState> f_q3_topk_gu1 = nil, f_q3_topk_gu = nil;
+    id<MTLComputePipelineState> f_topk_gu1[2] = {}, f_topk_gu[2] = {};
     id<MTLComputePipelineState> f_q3_dn1[2] = {}, f_q3_dn[2] = {};
     id<MTLComputePipelineState> pso_q3_gu1[2] = {}, pso_q3_dn1[2] = {};
     id<MTLComputePipelineState> pso_q3_guv[2] = {}, pso_q3_dnv[2] = {};
@@ -223,6 +225,7 @@ struct Core {
             };
             f_topk = mk_dec("tfc_q4d_moe_topk_epl" + std::to_string(epl_cap) + "_k" + std::to_string(k_cap), false, false, 0x0u, 32);
             const bool has_router_nb = (shape.D % 512u == 0u && shape.E % 8u == 0u && shape.SI % 8u == 0u);
+            const bool can_fuse_topk = (shape.E <= 256u && shape.K <= 8u);
             for (int al = 0; al < 2; ++al) {
                 const bool a16_v = (al == 1);
                 f_router1[al] = mk_dec("tfc_q4d_moe_router1", a16_v, true, 0x3F39u, 128);
@@ -230,6 +233,10 @@ struct Core {
                 f_dn[al]      = mk_dec("tfc_q4d_moe_dn_np" + std::to_string(dec_np) + "_nsg2", a16_v, true, 0x3Fu, 32 * dn_nsg, true);
                 f_gu1[al]     = mk_dec("tfc_q4d_moe_gu_r1_nsg4", a16_v, true, 0x3Fu, 32 * gu1_nsg);
                 f_dn1[al]     = mk_dec("tfc_q4d_moe_dn_np" + std::to_string(dec_np1) + "_nsg2", a16_v, true, 0x3Fu, 32 * dn1_nsg, true);
+                if (can_fuse_topk) {
+                    f_topk_gu1[al] = mk_dec("tfc_q4d_moe_topk_gu_r1_nsg4", a16_v, true, 0x3Fu, 32 * gu1_nsg);
+                    f_topk_gu[al]  = mk_dec("tfc_q4d_moe_topk_gu_r1_nsg" + std::to_string(gu_nsg), a16_v, true, 0x3Fu, 32 * gu_nsg);
+                }
                 for (uint32_t bi = 0; bi < kRouterMBuckets; ++bi)
                     f_router_m[al][bi] = mk_dec("tfc_q4d_moe_router_m" + std::to_string(kRouterMMr[bi]), a16_v, true, 0x3F39u, 128);
                 if (has_router_nb) {
@@ -306,6 +313,10 @@ struct Core {
                     };
                     f_q3_gu1 = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_gu_r1_nsg4", false, false, false, 0x3Fu);
                     f_q3_gu  = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_gu_r1_nsg8", false, false, false, 0x3Fu);
+                    if (can_fuse_topk) {
+                        f_q3_topk_gu1 = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_topk_gu_r1_nsg4", false, false, false, 0x3Fu);
+                        f_q3_topk_gu  = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_topk_gu_r1_nsg8", false, false, false, 0x3Fu);
+                    }
                     for (int al = 0; al < 2; ++al) {
                         const bool a16_v = (al == 1);
                         f_q3_dn1[al]     = mk_q3(q3_m3_lib, "tfc_moe_q3", "tfc_q3d_moe_dn_np" + std::to_string(dec_np1) + "_nsg2", a16_v, true, true, 0x3Fu);
@@ -654,20 +665,32 @@ struct Core {
             pass.bind_buffers({w.sh_gate.w, w.sh_gate.s, w.sh_gate.b, w.sh_up.w, w.sh_up.s, w.sh_up.b, mid}, 8);
             pass.dispatch(MTLSizeMake(d.E / 4u + 1u + d.SI / 4u, 1, 1), MTLSizeMake(128, 1, 1));
             pass.barrier();
-            pass.set_pipeline(f_topk);
-            pass.bind_buffers({logits, idx, wt});
-            pass.dispatch(MTLSizeMake(1, 1, 1), MTLSizeMake(32, 1, 1));
-            pass.barrier();
-            if (gu_q3) {
-                pass.set_pipeline(f_q3_gu1);
-                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-                pass.set_bytes(rt, 9);
+            if (gu_q3 && f_q3_topk_gu1 != nil) {
+                pass.set_pipeline(f_q3_topk_gu1);
+                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, logits, idx, wt, mid});
+                pass.set_bytes(rt, 11);
+                pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+            } else if (!gu_q3 && f_topk_gu1[gu_al] != nil) {
+                pass.set_pipeline(f_topk_gu1[gu_al]);
+                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, logits, idx, wt, mid});
+                pass.set_bytes(rt, 11);
                 pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
             } else {
-                pass.set_pipeline(f_gu1[gu_al]);
-                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-                pass.set_bytes(rt, 9);
-                pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+                pass.set_pipeline(f_topk);
+                pass.bind_buffers({logits, idx, wt});
+                pass.dispatch(MTLSizeMake(1, 1, 1), MTLSizeMake(32, 1, 1));
+                pass.barrier();
+                if (gu_q3) {
+                    pass.set_pipeline(f_q3_gu1);
+                    pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+                    pass.set_bytes(rt, 9);
+                    pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+                } else {
+                    pass.set_pipeline(f_gu1[gu_al]);
+                    pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+                    pass.set_bytes(rt, 9);
+                    pass.dispatch(MTLSizeMake(d.I / (gu1_nsg * gu1_r), K, 1), MTLSizeMake(32 * gu1_nsg, 1, 1));
+                }
             }
             pass.barrier();
             if (dn_q3) {
@@ -701,20 +724,32 @@ struct Core {
             pass.dispatch(MTLSizeMake(router_tgs + 1u + d.SI / 4u, 1, 1), MTLSizeMake(128, 1, 1));
         }
         pass.barrier();
-        pass.set_pipeline(f_topk);
-        pass.bind_buffers({logits, idx, wt});
-        pass.dispatch(MTLSizeMake(M, 1, 1), MTLSizeMake(32, 1, 1));
-        pass.barrier();
-        if (gu_q3) {
-            pass.set_pipeline(f_q3_gu);
-            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-            pass.set_bytes(rt, 9);
+        if (gu_q3 && f_q3_topk_gu != nil) {
+            pass.set_pipeline(f_q3_topk_gu);
+            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, logits, idx, wt, mid});
+            pass.set_bytes(rt, 11);
             pass.dispatch(MTLSizeMake(d.I / 8u, M * K, 1), MTLSizeMake(256, 1, 1));
-        } else {
-            pass.set_pipeline(f_gu[gu_al]);
-            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
-            pass.set_bytes(rt, 9);
+        } else if (!gu_q3 && f_topk_gu[gu_al] != nil) {
+            pass.set_pipeline(f_topk_gu[gu_al]);
+            pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, logits, idx, wt, mid});
+            pass.set_bytes(rt, 11);
             pass.dispatch(MTLSizeMake(d.I / (gu_nsg * gu_r), M * K, 1), MTLSizeMake(32 * gu_nsg, 1, 1));
+        } else {
+            pass.set_pipeline(f_topk);
+            pass.bind_buffers({logits, idx, wt});
+            pass.dispatch(MTLSizeMake(M, 1, 1), MTLSizeMake(32, 1, 1));
+            pass.barrier();
+            if (gu_q3) {
+                pass.set_pipeline(f_q3_gu);
+                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+                pass.set_bytes(rt, 9);
+                pass.dispatch(MTLSizeMake(d.I / 8u, M * K, 1), MTLSizeMake(256, 1, 1));
+            } else {
+                pass.set_pipeline(f_gu[gu_al]);
+                pass.bind_buffers({w.gate.w, w.gate.s, w.gate.b, w.up.w, w.up.s, w.up.b, x, idx, mid});
+                pass.set_bytes(rt, 9);
+                pass.dispatch(MTLSizeMake(d.I / (gu_nsg * gu_r), M * K, 1), MTLSizeMake(32 * gu_nsg, 1, 1));
+            }
         }
         pass.barrier();
         if (dn_q3) {

@@ -29,8 +29,8 @@ struct HcShape {
 
 struct HcTune {
     uint32_t down_rb = 4;
-    uint32_t down_sps = 4;
-    uint32_t up_nsg = 8;
+    uint32_t down_sps = 2;
+    uint32_t up_nsg = 4;
     uint32_t mm_down_bm = 64, mm_down_bm_s = 16, mm_down_bn = 32;
     uint32_t mm_up_bm = 64, mm_up_bm_s = 16, mm_up_bd = 8, mm_up_bd_s = 8;
     uint32_t mm_small_max = 48;

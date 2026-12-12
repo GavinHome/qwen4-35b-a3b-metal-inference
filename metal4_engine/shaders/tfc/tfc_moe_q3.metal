@@ -119,6 +119,134 @@ template [[host_name("tfc_q3d_moe_gu_r2_nsg4")]] kernel void tfc_q3d_moe_gu_impl
 template [[host_name("tfc_q3d_moe_gu_r1_nsg4")]] kernel void tfc_q3d_moe_gu_impl<1u, 4u>(const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device half*, const device uint*, device half*, constant Q3MoeRt&, uint2, uint, uint);
 template [[host_name("tfc_q3d_moe_gu_r1_nsg8")]] kernel void tfc_q3d_moe_gu_impl<1u, 8u>(const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device half*, const device uint*, device half*, constant Q3MoeRt&, uint2, uint, uint);
 
+// Stage 6 Lever 3: Fused Top-K + Q3 Routed Gate+Up (eliminates 40 standalone topk dispatches + barriers!)
+template <uint R, uint NSG>
+kernel void tfc_q3d_moe_topk_gu_impl(
+    const device uchar* WG [[buffer(0)]], const device uchar* SG [[buffer(1)]], const device uchar* BG [[buffer(2)]],
+    const device uchar* WU [[buffer(3)]], const device uchar* SU [[buffer(4)]], const device uchar* BU [[buffer(5)]],
+    const device half* X   [[buffer(6)]], const device float* L [[buffer(7)]],
+    device uint* IDX [[buffer(8)]], device float* WT [[buffer(9)]],
+    device half* MID       [[buffer(10)]], constant Q3MoeRt& rt [[buffer(11)]],
+    uint2 tgid [[threadgroup_position_in_grid]],
+    uint  lane [[thread_index_in_simdgroup]],
+    uint  sg   [[simdgroup_index_in_threadgroup]]
+) {
+    (void)rt;
+    const uint D = FC_Q3M_D, I = FC_Q3M_I, KT = FC_Q3M_K, E = FC_Q3M_E, EPL = E >> 5u, B32 = D >> 5u, G = D >> 6u;
+    const ulong ROW_BYTES = ulong(B32) * 12ul;
+    const ulong EW = ulong(I) * ROW_BYTES, ES = ulong(I) * G * 2ul;
+    const uint slot = tgid.y, m = slot / KT, k_slot = slot - m * KT;
+
+    threadgroup uint s_idx[8];
+    if (sg == 0u) {
+        float v[8];
+        #pragma clang loop unroll(full)
+        for (uint j = 0u; j < 8u; ++j) {
+            if (j < EPL) {
+                const float lv = L[(ulong)m * E + j * 32u + lane];
+                v[j] = isfinite(lv) ? lv : -INFINITY;
+            } else {
+                v[j] = -INFINITY;
+            }
+        }
+        uint sel_i[8];
+        float sel_v[8];
+        #pragma clang loop unroll(full)
+        for (uint t = 0u; t < 8u; ++t) {
+            if (t < KT) {
+                float bv = -INFINITY;
+                uint bi = 0xFFFFFFFFu;
+                #pragma clang loop unroll(full)
+                for (uint j = 0u; j < 8u; ++j) {
+                    if (j < EPL && v[j] > bv) { bv = v[j]; bi = j * 32u + lane; }
+                }
+                for (ushort off = 16; off > 0; off >>= 1) {
+                    const float ov = simd_shuffle_xor(bv, off);
+                    const uint oi = simd_shuffle_xor(bi, off);
+                    if (ov > bv || (ov == bv && oi < bi)) { bv = ov; bi = oi; }
+                }
+                if (bi == 0xFFFFFFFFu) { bi = t; bv = 0.0f; }
+                sel_i[t] = bi;
+                sel_v[t] = bv;
+                #pragma clang loop unroll(full)
+                for (uint j = 0u; j < 8u; ++j) {
+                    if (j < EPL && bi == j * 32u + lane) v[j] = -INFINITY;
+                }
+            } else {
+                sel_i[t] = 0xFFFFFFFFu;
+                sel_v[t] = -INFINITY;
+            }
+        }
+        uint my_i = 0u;
+        float my_v = 0.0f;
+        #pragma clang loop unroll(full)
+        for (uint t = 0u; t < 8u; ++t) {
+            if (t < KT && lane == t) { my_i = sel_i[t]; my_v = sel_v[t]; }
+        }
+        uint rank = 0u;
+        #pragma clang loop unroll(full)
+        for (uint t = 0u; t < 8u; ++t) {
+            if (t < KT) rank += (sel_i[t] < my_i) ? 1u : 0u;
+        }
+        if (lane < KT) s_idx[rank] = my_i;
+        if (tgid.x == 0u && k_slot == 0u) {
+            const float ex = (lane < KT) ? precise::exp(my_v - sel_v[0]) : 0.0f;
+            const float tot = simd_sum(ex);
+            if (lane < KT) {
+                IDX[(ulong)m * KT + rank] = my_i;
+                WT[(ulong)m * KT + rank] = ex / tot;
+            }
+        }
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+
+    const uint e = s_idx[k_slot];
+    const device uchar* W_G = WG + ulong(e) * EW;
+    const device uchar* S_G = SG + ulong(e) * ES;
+    const device uchar* B_G = BG + ulong(e) * ES;
+    const device uchar* W_U = WU + ulong(e) * EW;
+    const device uchar* S_U = SU + ulong(e) * ES;
+    const device uchar* B_U = BU + ulong(e) * ES;
+    const uint o0 = (tgid.x * NSG + sg) * R;
+    const device half* xr = X + ulong(m) * D;
+
+    float ag[R], au[R];
+    #pragma clang loop unroll(full)
+    for (uint r = 0u; r < R; ++r) { ag[r] = 0.0f; au[r] = 0.0f; }
+
+    for (uint b32 = lane; b32 < B32; b32 += 32u) {
+        const uint g = b32 >> 1u;
+        const device half4* xp = (const device half4*)(xr + b32 * 32u);
+        half4 xv[8];
+        float xs = 0.0f;
+        #pragma clang loop unroll(full)
+        for (uint j = 0u; j < 8u; ++j) {
+            const half4 h = xp[j]; xv[j] = h;
+            xs += (float(h.x) + float(h.y)) + (float(h.z) + float(h.w));
+        }
+        #pragma clang loop unroll(full)
+        for (uint r = 0u; r < R; ++r) {
+            const ulong o = o0 + r;
+            const ulong woff = o * ROW_BYTES + ulong(b32) * 12ul;
+            const ulong sboff = (o * G + g) * 2ul;
+            const Q3Word3 qg = q3_ld12(W_G + woff);
+            const Q3Word3 qu = q3_ld12(W_U + woff);
+            const float scg = q3m_bf(S_G + sboff), big = q3m_bf(B_G + sboff) - 1024.0f * scg;
+            const float scu = q3m_bf(S_U + sboff), biu = q3m_bf(B_U + sboff) - 1024.0f * scu;
+            ag[r] = fma(scg, q3_dot32_biased_f16(qg, xv), fma(big, xs, ag[r]));
+            au[r] = fma(scu, q3_dot32_biased_f16(qu, xv), fma(biu, xs, au[r]));
+        }
+    }
+    #pragma clang loop unroll(full)
+    for (uint r = 0u; r < R; ++r) {
+        const float gv = simd_sum(ag[r]), uv = simd_sum(au[r]);
+        if (lane == 0u) MID[ulong(slot) * I + o0 + r] = tfc_clamp_h(q3m_silu(gv) * uv);
+    }
+}
+
+template [[host_name("tfc_q3d_moe_topk_gu_r1_nsg4")]] kernel void tfc_q3d_moe_topk_gu_impl<1u, 4u>(const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device half*, const device float*, device uint*, device float*, device half*, constant Q3MoeRt&, uint2, uint, uint);
+template [[host_name("tfc_q3d_moe_topk_gu_r1_nsg8")]] kernel void tfc_q3d_moe_topk_gu_impl<1u, 8u>(const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device uchar*, const device half*, const device float*, device uint*, device float*, device half*, constant Q3MoeRt&, uint2, uint, uint);
+
 // ============================================================================
 // 2. Decode Fused Down + Shared Expert (Q4) + HC Inject (M=1..8)
 //    ZERO threadgroup memory (0 B!) -> max occupancy, LPR=16 (32 weights/lane),
