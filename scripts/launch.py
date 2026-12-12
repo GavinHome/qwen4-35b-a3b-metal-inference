@@ -83,8 +83,8 @@ def build_metal4_cmd(args: argparse.Namespace) -> list[str]:
         if args.mixed_q3:
             raise FileNotFoundError(
                 f"Mixed-Q3 MoE checkpoint not found: {model_dir}\n"
-                f"Generate it (quality-gated 15/16) with:\n"
-                f"  python3 scripts/quantize_mixed_moe.py --src \"{DEFAULT_METAL4_MODEL_DIR}\" --dst \"{model_dir}\" --keep-down-q4"
+                f"Generate the Stage 6 surgical 4-layer Mixed-Q3 checkpoint (14.49 GB mmap, 16/16 plain / 15/16 DF2) with:\n"
+                f"  python3 scripts/quantize_mixed_moe.py --src \"{DEFAULT_METAL4_MODEL_DIR}\" --dst \"{model_dir}\" --keep-down-q4-layers 0,1,38,39"
             )
         raise FileNotFoundError(
             f"Metal 4 model directory not found: {model_dir}\n"
@@ -201,7 +201,7 @@ def main() -> None:
     ap.add_argument("--mode", choices=["quality", "balanced", "fast"], default="balanced")
     ap.add_argument("--engine", choices=["metal4", "llamacpp", "mlx"], default="metal4")
     ap.add_argument("--metal4-model", type=str, default=str(DEFAULT_METAL4_MODEL_DIR), help="4-bit MLX affine model dir for --engine metal4")
-    ap.add_argument("--mixed-q3", action="store_true", help="Use Stage 5 Lever 3 Mixed-Q3 routed MoE checkpoint (~/models/Qwen4-35B-A3B-Mixed-Q3MoE)")
+    ap.add_argument("--mixed-q3", action="store_true", help="Use Stage 6 surgical 4-layer Mixed-Q3 routed MoE checkpoint (14.49 GB mmap, ~/models/Qwen4-35B-A3B-Mixed-Q3MoE)")
     ap.add_argument("--no-dflash", action="store_true", help="Disable DFlash2 speculative decoding (--engine metal4)")
     ap.add_argument("--model-dir", type=Path, default=DEFAULT_MODEL_DIR)
     ap.add_argument("--quant", type=str, default=None, help="Override quant tier (e.g. UD-Q8_K_XL, UD-Q6_K_XL, UD-Q4_K_XL)")

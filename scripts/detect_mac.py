@@ -261,7 +261,7 @@ def main() -> None:
     print(f"llama-server: {hw.llama_server_path or 'NOT FOUND'} ({hw.llama_server_version or '-'})")
     print(f"qwen4-metal4: {hw.metal4_engine_path or 'not built (cmake -B metal4_engine/build && cmake --build metal4_engine/build -j)'}")
     print(f"Metal 4 NAX:  {'ENABLED (Apple10/M5+)' if hw.has_metal4_nax else 'automatic Metal 3.0 fallback (M1-M4)'}")
-    print(f"Mixed-Q3 MoE: {'ready (' + str(DEFAULT_METAL4_MIXED_Q3_DIR) + ')' if DEFAULT_METAL4_MIXED_Q3_DIR.exists() else 'not generated (run scripts/quantize_mixed_moe.py --keep-down-q4)'}")
+    print(f"Mixed-Q3 MoE: {'ready (' + str(DEFAULT_METAL4_MIXED_Q3_DIR) + ')' if DEFAULT_METAL4_MIXED_Q3_DIR.exists() else 'not generated (run scripts/quantize_mixed_moe.py --keep-down-q4-layers 0,1,38,39)'}")
     print(f"mlx-lm:       {'installed' if hw.mlx_lm_available else 'not installed'}")
     if hw.gpu_contention_notes:
         print(f"Contention:   {', '.join(hw.gpu_contention_notes)}")

@@ -1,0 +1,131 @@
+{
+  "name": "s6_final_q3s4_dflash2",
+  "notes": "",
+  "timestamp": "2026-12-11T17:30:16-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 160.58,
+    "warm_ttft_ms": 67.7,
+    "prefill_4k_tps": 1598.52,
+    "prefill_4k_ttft_ms": 2496.7,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1627.61,
+    "prefill_12k_ttft_ms": 7364.2,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 151.5,
+    "concurrent_4x_wall_s": 5.28,
+    "peak_rss_gb": 3.62,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 60.2,
+        "total_s": 0.795,
+        "decode_tps": 348.55,
+        "prompt_tps": 1012.75,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# LRU Cache Implementation\n\n## Approach\n\nAn LRU (Least Recently Used) cache evicts the least recently used item when it "
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 67.7,
+        "total_s": 1.662,
+        "decode_tps": 160.58,
+        "prompt_tps": 812.7,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "To understand how these three techniques interact on Apple Silicon, one must first recognize the fundamental architectur"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 140.9,
+        "total_s": 2.305,
+        "decode_tps": 118.31,
+        "prompt_tps": 368.94,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 2496.7,
+      "total_s": 2.768,
+      "decode_tps": 118.16,
+      "prompt_tps": 1598.52,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Queue wait times are the dominant bottleneck**, cycling through a 12\u201340 ms range across all 48 nodes with no node ac"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 7364.2,
+      "total_s": 7.589,
+      "decode_tps": 142.62,
+      "prompt_tps": 1627.61,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Queue wait times are the dominant latency bottleneck**, cycling through five discrete tiers (12, 19, 26, 33,"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 72.0,
+        "total_s": 0.905,
+        "decode_tps": 240.11,
+        "prompt_tps": 555.6,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## Table of Contents\n\n1. Conceptual Foundation\n2. Memory Model and Architecture\n3. Core"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 2355.5,
+        "total_s": 3.929,
+        "decode_tps": 127.09,
+        "prompt_tps": 16.98,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction: The Memory Bottleneck in Attention\n\nThe attention mechanism"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 4026.5,
+        "total_s": 5.278,
+        "decode_tps": 159.79,
+        "prompt_tps": 10.18,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## Overview\n\nA **page split** is the operation that occurs when a B+ tree node"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 980.5,
+        "total_s": 2.26,
+        "decode_tps": 156.3,
+        "prompt_tps": 39.77,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Introduction and Motivation\n\nQuantized matrix multiplication is a "
+      }
+    ]
+  }
+}

@@ -69,7 +69,7 @@ def make_benchmark_hero():
     )
     fig.text(
         0.035, 0.930,
-        "Verified OpenAI HTTP & CLI progression: 45.8 tok/s baseline -> 257.2 tok/s lossless median / 507.8 tok/s coding peak (11.1x)  •  15/16 v2 quality gate",
+        "Verified OpenAI HTTP & CLI progression: 45.8 tok/s baseline -> 257.2 HTTP / 327.5 CLI peak / 536.4 coding peak (11.7x)  •  15–16/16 v2 gate",
         fontsize=10.0, color=MUTED, va="top",
     )
 
@@ -84,19 +84,19 @@ def make_benchmark_hero():
         "Stage 4A oMLX + DF2",
         "Stage 4A mometal + DF2",
         "qwen4-metal4 Q4 (HTTP)",
-        "qwen4-metal4 Q4 (CLI)",
-        "Mixed-Q3 Coding Peak",
+        "Stage 6 Q4 + DF2 (CLI)",
+        "Stage 6 Q3-4L Coding Peak",
     ]
-    vals1 = [45.8, 81.7, 114.1, 238.7, 257.2, 313.2, 507.8]
+    vals1 = [45.8, 81.7, 114.1, 238.7, 257.2, 327.5, 536.4]
     colors1 = [SLATE, SLATE, BLUE_DIM, AMBER, GREEN, CYAN, PURPLE]
     y1 = np.arange(len(labels1))
     bars1 = ax.barh(y1, vals1, height=0.62, color=colors1, edgecolor="none", zorder=3)
     ax.set_yticks(y1)
     ax.set_yticklabels(labels1, fontsize=9.5)
     ax.invert_yaxis()
-    ax.set_xlim(0, 740)
+    ax.set_xlim(0, 845)
     ax.set_xlabel("Tokens / sec", fontsize=9.2, color=MUTED)
-    notes1 = ["1.0x", "1.8x", "2.5x", "5.2x", "5.6x · Lossless #1", "6.8x · CLI", "11.1x · 87% acc"]
+    notes1 = ["1.0x", "1.8x", "2.5x", "5.2x", "5.6x · Lossless #1", "7.2x · 316.6 med", "11.7x · 86% acc"]
     for bar, v, note in zip(bars1, vals1, notes1):
         ax.text(
             v + 10, bar.get_y() + bar.get_height() / 2,
@@ -204,7 +204,7 @@ def make_benchmark_hero():
     plt.subplots_adjust(left=0.17, right=0.975, top=0.835, bottom=0.075, wspace=0.46, hspace=0.44)
     fig.text(
         0.5, 0.015,
-        "LM head reaches 550 GB/s (89.5% of 614 GB/s M5 Max bus)  •  24/24 CTest & 32/32 GPU parity pass (incl. Metal 3.0 M1-M4 fallback)",
+        "Stage 6 single-step: 5.12 ms Q4 / 4.96 ms Q3-4L (89.5% bus on LM head)  •  25/25 CTest & 38/38 GPU parity pass (incl. Metal 3.0 M1-M4 fallback)",
         ha="center", fontsize=8.8, color=MUTED,
     )
     out_path = OUT_DIR / "benchmark_hero.png"
@@ -244,7 +244,7 @@ def make_architecture_pareto():
     )
     fig.text(
         0.035, 0.908,
-        "Top-left Pareto frontier: 2.5–3.6 GB resident RSS with 182–257 tok/s median decode, automatic Metal 4.0 NAX (M5+) & Metal 3.0 fallback (M1–M4)",
+        "Top-left Pareto frontier: 2.5–3.6 GB resident RSS with 182–327.5 tok/s decode, automatic Metal 4.0 NAX (M5+) & Metal 3.0 fallback (M1–M4)",
         fontsize=9.8, color=MUTED, va="top",
     )
 
@@ -279,8 +279,8 @@ def make_architecture_pareto():
         (19.34, 114.14, "oMLX + DF2\n(114.1 tok/s, 19.3 GB)", BLUE_DIM, "D", 1.2, 13, "left"),
         (3.61, 238.69, "mometal + DF2\n(238.7 tok/s, 3.6 GB)", AMBER, "^", 4.5, -2, "left"),
         (2.62, 182.07, "qwen4-metal4 Plain\n(182.1 tok/s, 2.6 GB)", CYAN, "o", 4.5, -18, "left"),
-        (3.54, 257.23, "qwen4-metal4 Lossless Q4 + DF2\n(257.2 med / 313.2 CLI, 3.5 GB)", GREEN, "*", 4.5, 10, "left"),
-        (3.51, 234.61, "Mixed-Q3 + DF2 (15.6 GB mmap)\n(507.8 code pk, 63.2 ms TTFT)", PURPLE, "P", 4.5, -31, "left"),
+        (3.54, 257.23, "Stage 6 Lossless Q4 + DF2\n(257.2 HTTP / 327.5 CLI, 3.5 GB)", GREEN, "*", 4.5, 11, "left"),
+        (3.51, 234.61, "Stage 6 Surgical Q3-4L (14.49 GB)\n(536.4 code pk, 16/16 plain)", PURPLE, "P", 4.5, -33, "left"),
     ]
 
     for rss, tps, lbl, col, mk, dx, dy, ha in points:
@@ -349,12 +349,12 @@ def make_architecture_pareto():
     ax2.annotate("", xy=(0.35, 0.42), xytext=(0.26, 0.51), arrowprops=arrow_kw)
     ax2.annotate("", xy=(0.65, 0.42), xytext=(0.74, 0.51), arrowprops=arrow_kw)
 
-    # Middle-bottom box: Shared Stage 5 Decode & Speculation Engine
+    # Middle-bottom box: Shared Stage 6 Decode & Speculation Engine
     draw_box(
         ax2, 0.06, 0.24, 0.88, 0.18,
-        "Shared Stage 5 Decode & Speculation Runtime (qwen4-metal4)",
-        "2-CB Early Flush  •  IMP ComputePass  •  Group-64 R=4 LM Head (89.5% bus)\nSerial DFlash2 CB  •  Adaptive 65K Vocab  •  Streak DynHorizon  •  Auto Q4/Q3 Dispatch",
-        edge=PURPLE, fill="#1b1426", fontsize_t=9.2, fontsize_b=8.0,
+        "Shared Stage 6 Decode & Speculation Runtime (qwen4-metal4)",
+        "Fused MoE TopK+GU (-40 bar)  •  16B Coalesced HC (+25%)  •  G64 R=4 Head (89.5%)\n2-Branch Tree Verify (40L)  •  Serial DF2 + 65K Vocab  •  Auto Q4/Q3 Dispatch",
+        edge=PURPLE, fill="#1b1426", fontsize_t=9.2, fontsize_b=7.8,
     )
 
     # Arrows to 3 bottom backend/checkpoint options
@@ -364,14 +364,14 @@ def make_architecture_pareto():
     draw_box(
         ax2, 0.04, 0.03, 0.28, 0.14,
         "Lossless 4-bit",
-        "18.16 GB mmap (3.5 GB RSS)\n257.2 tok/s med | 15/16",
-        edge=GREEN, fill=CARD, fontsize_t=8.6, fontsize_b=7.6,
+        "18.16 GB mmap (3.5 GB RSS)\n327.5 CLI / 257.2 HTTP | 15/16",
+        edge=GREEN, fill=CARD, fontsize_t=8.6, fontsize_b=7.5,
     )
     draw_box(
         ax2, 0.36, 0.03, 0.28, 0.14,
-        "Mixed-Q3 MoE",
-        "15.62 GB mmap (-14%)\n507.8 code pk | 15/16",
-        edge=PURPLE, fill=CARD, fontsize_t=8.6, fontsize_b=7.6,
+        "Surgical Q3-4L",
+        "14.49 GB mmap (-20.2%)\n536.4 code pk | 16/16 plain",
+        edge=PURPLE, fill=CARD, fontsize_t=8.6, fontsize_b=7.5,
     )
     draw_box(
         ax2, 0.68, 0.03, 0.28, 0.14,
