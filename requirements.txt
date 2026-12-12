@@ -1,0 +1,11 @@
+# Core runtime, launcher, benchmark, quality eval & Mixed-Q3 MoE converter
+numpy>=1.26.0
+safetensors>=0.4.3
+
+# Optional: Stage 3 MLX fused Metal 4 backend (--engine mlx)
+# mlx>=0.32.0
+# mlx-lm>=0.30.0
+
+# Optional: testing & chart regeneration
+# pytest>=8.0.0
+# matplotlib>=3.8.0

@@ -27,7 +27,7 @@ All HTTP results below use identical OpenAI harnesses (`scripts/benchmark.py` + 
 | **Stage 5 Lever 3 Mixed-Q3 Plain** (`s5_l3_mixed_q3_plain`)§ | **Quality-Gated Mixed-Q3 (`gate+up` Q3, `down`+rest Q4; 15.62 GB mmap)** | 174.82 tok/s§ (`5.72 ms/tok`) | 180.96 tok/s§ | **64.9 ms** | 1,190.0 tok/s§ | 1,582.0 tok/s§ | 122.66 tok/s§ | **2.49 GB†** | **15/16 (`38.18s`§)** | 62.6%§ (64.8% pk) |
 | **Stage 5 Lever 3 Mixed-Q3 + DF2** (`s5_l3_mixed_q3_dflash2`)§ | **Quality-Gated Mixed-Q3 + `DFlash2` (`15.62 GB` mmap, -14% weights)** | 234.61 tok/s§ (`4.26 ms/tok`) | 305.75 tok/s§ *(**507.8 code**)* | **63.2 ms** | 1,927.3 tok/s§ | 1,541.5 tok/s§ | 157.03 tok/s§ | 3.51 GB† | **15/16 (`31.63s`§)** | — |
 
-*\*`llama-bench` raw `tg128 = 88.07 tok/s`. †`mometal` / `qwen4-metal4` use `mmap` (`18.16 GB` 4-bit weights or `15.62 GB` Mixed-Q3 weights mapped; `~2.5–3.6 GB` resident RSS). §MacBook-Pro-2 display was awake with `ThotBot Helper (Renderer)` active (~75–85% CPU WebGPU) during these HTTP runs, throttling GPU prefill/concurrency relative to 0%-idle runs; see direct back-to-back apples-to-apples CLI comparisons below.*
+*\*`llama-bench` raw `tg128 = 88.07 tok/s`. †`mometal` / `qwen4-metal4` use `mmap` (`18.16 GB` 4-bit weights or `15.62 GB` Mixed-Q3 weights mapped; `~2.5–3.6 GB` resident RSS). §Display was awake with an active WebGPU desktop renderer (~75–85% CPU) during these HTTP runs, throttling GPU prefill/concurrency relative to 0%-idle runs; see direct back-to-back apples-to-apples CLI comparisons below.*
 
 ---
 

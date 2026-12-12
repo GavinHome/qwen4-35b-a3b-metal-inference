@@ -17,6 +17,7 @@ logs/
 .DS_Store
 
 # C++ / Metal 4 engine build artifacts
+build/
 metal4_engine/build/
 *.metallib
 *.air
