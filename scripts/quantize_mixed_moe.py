@@ -222,8 +222,15 @@ def quantize_switch_proj(
     return out_w, out_s, out_b
 
 
-def should_quantize(layer_idx: int, proj: str, num_layers: int, keep_down_q4: bool, keep_edge_layers: int) -> bool:
-    if keep_down_q4 and proj == "down":
+def should_quantize(
+    layer_idx: int,
+    proj: str,
+    num_layers: int,
+    keep_down_q4: bool,
+    keep_edge_layers: int,
+    keep_down_q4_layers: frozenset[int] = frozenset(),
+) -> bool:
+    if proj == "down" and (keep_down_q4 or layer_idx in keep_down_q4_layers):
         return False
     if keep_edge_layers > 0:
         if layer_idx < keep_edge_layers or layer_idx >= (num_layers - keep_edge_layers):
@@ -244,6 +251,7 @@ def process_shard(
     num_layers: int,
     keep_down_q4: bool,
     keep_edge_layers: int,
+    keep_down_q4_layers: frozenset[int] = frozenset(),
 ) -> tuple[str, int, int, int]:
     """Process one safetensors shard, quantizing selected switch_mlp triplets in-flight."""
     hdr, data_start = read_safetensors_header(src_path)
@@ -257,7 +265,7 @@ def process_shard(
             prefix = m.group(1)
             layer_idx = int(m.group(2))
             proj = m.group(3)
-            if should_quantize(layer_idx, proj, num_layers, keep_down_q4, keep_edge_layers):
+            if should_quantize(layer_idx, proj, num_layers, keep_down_q4, keep_edge_layers, keep_down_q4_layers):
                 triplets[prefix] = (layer_idx, proj)
 
     src_bytes = src_path.stat().st_size
@@ -357,7 +365,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Create Mixed Q3-Routed-MoE Qwen4 checkpoint for qwen4-metal4.")
     ap.add_argument("--src", type=Path, required=True, help="Source 4-bit MLX checkpoint dir")
     ap.add_argument("--dst", type=Path, required=True, help="Destination Mixed-Q3 checkpoint dir")
-    ap.add_argument("--keep-down-q4", action="store_true", help="Keep routed switch_mlp.down_proj at Q4 (only gate+up Q3)")
+    ap.add_argument("--keep-down-q4", action="store_true", help="Keep all routed switch_mlp.down_proj at Q4 (only gate+up Q3)")
+    ap.add_argument(
+        "--keep-down-q4-layers",
+        type=str,
+        default="",
+        help="Comma-separated layer indices whose switch_mlp.down_proj stays Q4 (e.g. '0,1,38,39')",
+    )
     ap.add_argument("--keep-edge-layers", type=int, default=0, help="Keep first N and last N layers' routed MoE at Q4")
     ap.add_argument("--workers", type=int, default=4, help="Parallel shard workers (default: 4)")
     ap.add_argument("--self-test", action="store_true", help="Run pack/unpack self-test and exit")
@@ -387,10 +401,15 @@ def main() -> int:
         print(f"ERROR: no .safetensors files in {src}", file=sys.stderr)
         return 1
 
+    keep_down_layers = frozenset(
+        int(tok.strip()) for tok in args.keep_down_q4_layers.split(",") if tok.strip()
+    )
+
     t0 = time.perf_counter()
     print(
         f"Quantizing {len(shards)} shards from {src.name} -> {dst.name} "
-        f"(layers={num_layers}, keep_down_q4={args.keep_down_q4}, keep_edge_layers={args.keep_edge_layers}, workers={args.workers})"
+        f"(layers={num_layers}, keep_down_q4={args.keep_down_q4}, "
+        f"keep_down_q4_layers={sorted(keep_down_layers)}, keep_edge_layers={args.keep_edge_layers}, workers={args.workers})"
     )
 
     tot_src = 0
@@ -398,7 +417,9 @@ def main() -> int:
     tot_q = 0
     with concurrent.futures.ProcessPoolExecutor(max_workers=min(args.workers, len(shards))) as pool:
         futs = [
-            pool.submit(process_shard, s, dst / s.name, num_layers, args.keep_down_q4, args.keep_edge_layers)
+            pool.submit(
+                process_shard, s, dst / s.name, num_layers, args.keep_down_q4, args.keep_edge_layers, keep_down_layers
+            )
             for s in shards
         ]
         for fut in concurrent.futures.as_completed(futs):
@@ -424,6 +445,7 @@ def main() -> int:
         "routed_moe_packing": "lo16_hi16_u32x3_per_32",
         "group_size": 64,
         "keep_down_q4": args.keep_down_q4,
+        "keep_down_q4_layers": sorted(keep_down_layers),
         "keep_edge_layers": args.keep_edge_layers,
         "quantized_tensors": tot_q,
         "src_bytes": tot_src,

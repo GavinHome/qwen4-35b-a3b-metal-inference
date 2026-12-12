@@ -1,0 +1,131 @@
+{
+  "name": "s6_l1_q3s4_plain",
+  "notes": "Stage 6 Lever 1: Surgical 4-layer Mixed-Q3 (down Q4 on layers 0,1,38,39; 116/120 Q3), plain",
+  "timestamp": "2026-12-11T16:44:29-0800",
+  "hardware": {
+    "chip": "Apple M5 Max",
+    "gpu_cores": 40,
+    "ram_gb": 128,
+    "llama_server_version": "version: 1.1.1 (build 12977, commit 1579b0254)",
+    "gpu_contention": []
+  },
+  "summary": {
+    "decode_1stream_tps": 108.51,
+    "warm_ttft_ms": 141.1,
+    "prefill_4k_tps": 1404.11,
+    "prefill_4k_ttft_ms": 2842.4,
+    "prefill_4k_tokens": 3991,
+    "prefill_12k_tps": 1477.04,
+    "prefill_12k_ttft_ms": 8114.9,
+    "prefill_12k_tokens": 11986,
+    "concurrent_4x_agg_tps": 107.03,
+    "concurrent_4x_wall_s": 7.47,
+    "peak_rss_gb": 4.75,
+    "mtp_accept_pct": null
+  },
+  "details": {
+    "decode_runs": [
+      {
+        "prompt_tokens": 61,
+        "completion_tokens": 256,
+        "ttft_ms": 68.5,
+        "total_s": 2.434,
+        "decode_tps": 108.22,
+        "prompt_tps": 889.96,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# LRU Cache Implementation\n\n## Approach\n\nAn LRU (Least Recently Used) cache evicts the least recently used item when it "
+      },
+      {
+        "prompt_tokens": 55,
+        "completion_tokens": 256,
+        "ttft_ms": 141.1,
+        "total_s": 2.35,
+        "decode_tps": 115.89,
+        "prompt_tps": 389.76,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "To understand how these three techniques interact on Apple Silicon, one must first recognize the fundamental architectur"
+      },
+      {
+        "prompt_tokens": 52,
+        "completion_tokens": 256,
+        "ttft_ms": 143.3,
+        "total_s": 2.503,
+        "decode_tps": 108.51,
+        "prompt_tps": 362.95,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Profiling Metal GPU Kernels on macOS: Diagnosing Memory-Bandwidth vs Compute-Bound Bottlenecks in Transformer Inferenc"
+      }
+    ],
+    "prefill_4k": {
+      "prompt_tokens": 3991,
+      "completion_tokens": 32,
+      "ttft_ms": 2842.4,
+      "total_s": 3.083,
+      "decode_tps": 133.08,
+      "prompt_tps": 1404.11,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Memory bandwidth is the primary bottleneck**, with effective bandwidth ranging from 380\u2013517 GB/s across 48 nodes, sh"
+    },
+    "prefill_12k": {
+      "prompt_tokens": 11986,
+      "completion_tokens": 32,
+      "ttft_ms": 8114.9,
+      "total_s": 8.346,
+      "decode_tps": 138.35,
+      "prompt_tps": 1477.04,
+      "draft_n": null,
+      "draft_n_accepted": null,
+      "output_preview": "- **Queue wait times are the dominant latency bottleneck** \u2014 they cycle through a fixed pattern of 12/19/26/33/"
+    },
+    "concurrent_4x": [
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 72.6,
+        "total_s": 1.602,
+        "decode_tps": 130.8,
+        "prompt_tps": 550.67,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Lock-Free Ring Buffers in C++\n\n## Table of Contents\n\n1. Conceptual Foundation\n2. Memory Model and Architecture\n3. Core"
+      },
+      {
+        "prompt_tokens": 40,
+        "completion_tokens": 200,
+        "ttft_ms": 1744.3,
+        "total_s": 3.721,
+        "decode_tps": 101.17,
+        "prompt_tps": 22.93,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Flash Attention Tiling on Apple Metal\n\n## 1. Introduction: The Memory Bottleneck in Attention\n\nThe attention mechanism"
+      },
+      {
+        "prompt_tokens": 41,
+        "completion_tokens": 200,
+        "ttft_ms": 3825.8,
+        "total_s": 5.505,
+        "decode_tps": 119.11,
+        "prompt_tps": 10.72,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# B+ Tree Page Splits in Storage Engines\n\n## Overview\n\nA **page split** (also called a \"node split\" or \"block split\") is"
+      },
+      {
+        "prompt_tokens": 39,
+        "completion_tokens": 200,
+        "ttft_ms": 5606.7,
+        "total_s": 7.472,
+        "decode_tps": 107.23,
+        "prompt_tps": 6.96,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "output_preview": "# Quantized Matrix Multiplication Error Bounds\n\n## 1. Introduction and Motivation\n\nQuantized matrix multiplication is a "
+      }
+    ]
+  }
+}
