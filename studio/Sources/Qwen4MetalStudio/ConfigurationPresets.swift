@@ -50,8 +50,20 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
     var mtpMode: SpeculationMode
     var mtpPath: String
     var mtpDepth: Int
+    var loopMode: SpeculationMode
+    var loopPath: String
+    var loopDepth: Int
+    var pldEnabled: Bool
     var aneMode: ANEMode
     var anePath: String
+    var aneTag: String
+    var aneShare: Bool
+    var sparseKVBudget: Int
+    var cacheDir: String
+    var maxDiskCacheGB: Int
+    var minCacheTokens: Int
+    var corsOrigin: String
+    var keepWarm: Bool
     var strictMath: Bool
     var port: Int
     var apiKey: String
@@ -67,10 +79,22 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
         mtpMode: SpeculationMode = .auto,
         mtpPath: String = "",
         mtpDepth: Int = 0,
+        loopMode: SpeculationMode = .off,
+        loopPath: String = "",
+        loopDepth: Int = 0,
+        pldEnabled: Bool = true,
         aneMode: ANEMode = .auto,
         anePath: String = "",
+        aneTag: String = "auto",
+        aneShare: Bool = true,
+        sparseKVBudget: Int = 0,
+        cacheDir: String = "",
+        maxDiskCacheGB: Int = 6,
+        minCacheTokens: Int = 1_024,
+        corsOrigin: String = "",
+        keepWarm: Bool = true,
         strictMath: Bool = true,
-        port: Int = 8089,
+        port: Int = 8_089,
         apiKey: String = "",
         modelName: String = ""
     ) {
@@ -83,8 +107,20 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
         self.mtpMode = mtpMode
         self.mtpPath = mtpPath
         self.mtpDepth = mtpDepth
+        self.loopMode = loopMode
+        self.loopPath = loopPath
+        self.loopDepth = loopDepth
+        self.pldEnabled = pldEnabled
         self.aneMode = aneMode
         self.anePath = anePath
+        self.aneTag = aneTag
+        self.aneShare = aneShare
+        self.sparseKVBudget = sparseKVBudget
+        self.cacheDir = cacheDir
+        self.maxDiskCacheGB = maxDiskCacheGB
+        self.minCacheTokens = minCacheTokens
+        self.corsOrigin = corsOrigin
+        self.keepWarm = keepWarm
         self.strictMath = strictMath
         self.port = port
         self.apiKey = apiKey
@@ -94,7 +130,10 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case enginePath, modelPath, maxSequenceLength, kvBits
         case dflashMode, dflashPath, mtpMode, mtpPath, mtpDepth
-        case aneMode, anePath, strictMath, port, modelName
+        case loopMode, loopPath, loopDepth, pldEnabled
+        case aneMode, anePath, aneTag, aneShare
+        case sparseKVBudget, cacheDir, maxDiskCacheGB, minCacheTokens
+        case corsOrigin, keepWarm, strictMath, port, modelName
     }
 
     init(from decoder: any Decoder) throws {
@@ -110,8 +149,20 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
         mtpMode = Self.decode(container, .mtpMode, default: defaults.mtpMode)
         mtpPath = Self.decode(container, .mtpPath, default: defaults.mtpPath)
         mtpDepth = Self.decode(container, .mtpDepth, default: defaults.mtpDepth)
+        loopMode = Self.decode(container, .loopMode, default: defaults.loopMode)
+        loopPath = Self.decode(container, .loopPath, default: defaults.loopPath)
+        loopDepth = Self.decode(container, .loopDepth, default: defaults.loopDepth)
+        pldEnabled = Self.decode(container, .pldEnabled, default: defaults.pldEnabled)
         aneMode = Self.decode(container, .aneMode, default: defaults.aneMode)
         anePath = Self.decode(container, .anePath, default: defaults.anePath)
+        aneTag = Self.decode(container, .aneTag, default: defaults.aneTag)
+        aneShare = Self.decode(container, .aneShare, default: defaults.aneShare)
+        sparseKVBudget = Self.decode(container, .sparseKVBudget, default: defaults.sparseKVBudget)
+        cacheDir = Self.decode(container, .cacheDir, default: defaults.cacheDir)
+        maxDiskCacheGB = Self.decode(container, .maxDiskCacheGB, default: defaults.maxDiskCacheGB)
+        minCacheTokens = Self.decode(container, .minCacheTokens, default: defaults.minCacheTokens)
+        corsOrigin = Self.decode(container, .corsOrigin, default: defaults.corsOrigin)
+        keepWarm = Self.decode(container, .keepWarm, default: defaults.keepWarm)
         strictMath = Self.decode(container, .strictMath, default: defaults.strictMath)
         port = Self.decode(container, .port, default: defaults.port)
         apiKey = ""
@@ -129,8 +180,20 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
         try container.encode(mtpMode, forKey: .mtpMode)
         try container.encode(mtpPath, forKey: .mtpPath)
         try container.encode(mtpDepth, forKey: .mtpDepth)
+        try container.encode(loopMode, forKey: .loopMode)
+        try container.encode(loopPath, forKey: .loopPath)
+        try container.encode(loopDepth, forKey: .loopDepth)
+        try container.encode(pldEnabled, forKey: .pldEnabled)
         try container.encode(aneMode, forKey: .aneMode)
         try container.encode(anePath, forKey: .anePath)
+        try container.encode(aneTag, forKey: .aneTag)
+        try container.encode(aneShare, forKey: .aneShare)
+        try container.encode(sparseKVBudget, forKey: .sparseKVBudget)
+        try container.encode(cacheDir, forKey: .cacheDir)
+        try container.encode(maxDiskCacheGB, forKey: .maxDiskCacheGB)
+        try container.encode(minCacheTokens, forKey: .minCacheTokens)
+        try container.encode(corsOrigin, forKey: .corsOrigin)
+        try container.encode(keepWarm, forKey: .keepWarm)
         try container.encode(strictMath, forKey: .strictMath)
         try container.encode(port, forKey: .port)
         try container.encode(modelName, forKey: .modelName)

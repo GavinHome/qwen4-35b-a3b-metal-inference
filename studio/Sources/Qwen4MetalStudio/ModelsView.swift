@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ModelsView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
     @State private var pendingDeletion: LocalModel?
     @State private var deleteError: String?
     @State private var showingDownloadSheet = false
@@ -13,16 +14,16 @@ struct ModelsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 StudioPageHeader(
-                    eyebrow: "Local library",
-                    title: "Models",
-                    subtitle: "Scan ~/models for Qwen4 checkpoints, DFlash 2 drafts, and MTP adapters.",
+                    eyebrow: L("Local library"),
+                    title: L("Models"),
+                    subtitle: L("Scan ~/models for Qwen4 checkpoints, DFlash 2 drafts, and MTP adapters."),
                     trailing: {
                         AnyView(
                             HStack(spacing: 10) {
                                 Button {
                                     showingDownloadSheet = true
                                 } label: {
-                                    Label("Download", systemImage: "arrow.down.circle")
+                                    Label(L("Download"), systemImage: "arrow.down.circle")
                                 }
                                 .buttonStyle(.borderedProminent)
                                 .tint(StudioTheme.accent)
@@ -33,7 +34,7 @@ struct ModelsView: View {
                                     if library.isScanning {
                                         ProgressView().controlSize(.small)
                                     } else {
-                                        Label("Rescan", systemImage: "arrow.clockwise")
+                                        Label(L("Rescan"), systemImage: "arrow.clockwise")
                                     }
                                 }
                                 .buttonStyle(.bordered)
@@ -44,9 +45,9 @@ struct ModelsView: View {
                 )
 
                 HStack(spacing: 10) {
-                    StudioTag(title: "\(library.models.count) discovered", systemImage: "square.stack.3d.up")
+                    StudioTag(title: String(format: L("%lld discovered"), library.models.count), systemImage: "square.stack.3d.up")
                     StudioTag(
-                        title: "\(library.models.filter(\.completeness.isReady).count) ready",
+                        title: String(format: L("%lld ready"), library.models.filter(\.completeness.isReady).count),
                         tint: StudioTheme.success,
                         systemImage: "checkmark.seal"
                     )
@@ -76,17 +77,17 @@ struct ModelsView: View {
                 if library.isScanning && library.models.isEmpty {
                     StudioEmptyState(
                         systemImage: "arrow.triangle.2.circlepath",
-                        title: "Scanning local models",
-                        message: "Reading config.json files and validating safetensors shards."
+                        title: L("Scanning local models"),
+                        message: L("Reading config.json files and validating safetensors shards.")
                     )
                 } else if library.models.isEmpty {
                     StudioEmptyState(
                         systemImage: "square.stack.3d.up.slash",
-                        title: "No models found",
-                        message: "Download a Qwen4 checkpoint or DFlash 2 draft into ~/models, then rescan.",
+                        title: L("No models found"),
+                        message: L("Download a Qwen4 checkpoint or DFlash 2 draft into ~/models, then rescan."),
                         action: {
                             AnyView(
-                                Button("Choose Folder in Finder", systemImage: "folder") {
+                                Button(L("Choose Folder in Finder"), systemImage: "folder") {
                                     NSWorkspace.shared.open(library.modelsDirectory)
                                 }
                                 .buttonStyle(.borderedProminent)
@@ -114,7 +115,7 @@ struct ModelsView: View {
                 .environmentObject(appState)
         }
         .confirmationDialog(
-            "Permanently delete local model files?",
+            L("Permanently delete local model files?"),
             isPresented: Binding(
                 get: { pendingDeletion != nil },
                 set: { if !$0 { pendingDeletion = nil } }
@@ -122,7 +123,7 @@ struct ModelsView: View {
             titleVisibility: .visible,
             presenting: pendingDeletion
         ) { model in
-            Button("Delete \(model.name)", role: .destructive) {
+            Button(String(format: L("Delete %@"), model.name), role: .destructive) {
                 pendingDeletion = nil
                 Task {
                     do {
@@ -137,9 +138,13 @@ struct ModelsView: View {
                     }
                 }
             }
-            Button("Cancel", role: .cancel) { pendingDeletion = nil }
+            Button(L("Cancel"), role: .cancel) { pendingDeletion = nil }
         } message: { model in
-            Text(library.makeDeletionRequest(for: model).message)
+            Text(String(
+                format: L("This permanently removes %@ of local model files from %@. This cannot be undone."),
+                model.formattedSize,
+                model.path.path
+            ))
         }
     }
 
@@ -162,9 +167,9 @@ struct ModelsView: View {
                             .foregroundStyle(StudioTheme.primaryText)
                             .lineLimit(2)
                         HStack(spacing: 6) {
-                            StudioTag(title: model.kind.title, tint: model.kind == .dflash2 ? StudioTheme.accentSecondary : StudioTheme.accent)
+                            StudioTag(title: L(model.kind.title), tint: model.kind == .dflash2 ? StudioTheme.accentSecondary : StudioTheme.accent)
                             StudioTag(
-                                title: model.completeness.title,
+                                title: model.completeness.localizedTitle,
                                 tint: model.completeness.tint,
                                 systemImage: model.completeness.isReady ? "checkmark" : "exclamationmark"
                             )
@@ -172,15 +177,15 @@ struct ModelsView: View {
                     }
                     Spacer(minLength: 0)
                     Menu {
-                        Button("Reveal in Finder", systemImage: "folder") {
+                        Button(L("Reveal in Finder"), systemImage: "folder") {
                             NSWorkspace.shared.activateFileViewerSelecting([model.path])
                         }
-                        Button("Copy Path") {
+                        Button(L("Copy Path")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(model.path.path, forType: .string)
                         }
                         Divider()
-                        Button("Delete Model Files…", systemImage: "trash", role: .destructive) {
+                        Button(L("Delete Model Files…"), systemImage: "trash", role: .destructive) {
                             pendingDeletion = library.makeDeletionRequest(for: model).model
                         }
                     } label: {
@@ -202,10 +207,12 @@ struct ModelsView: View {
                             .foregroundStyle(StudioTheme.secondaryText)
                         Spacer()
                     }
-                    Text("\(model.weightFileNames.count) safetensors shard\(model.weightFileNames.count == 1 ? "" : "s")")
+                    Text(model.weightFileNames.count == 1
+                        ? String(format: L("%lld safetensors shard"), model.weightFileNames.count)
+                        : String(format: L("%lld safetensors shards"), model.weightFileNames.count))
                         .font(.system(size: 10))
                         .foregroundStyle(StudioTheme.secondaryText)
-                    Text(model.completeness.detail)
+                    Text(model.completeness.localizedDetail)
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
@@ -223,7 +230,7 @@ struct ModelsView: View {
                         Button {
                             appState.useMainModel(model)
                         } label: {
-                            Label("Use Model", systemImage: "checkmark.circle")
+                            Label(L("Use Model"), systemImage: "checkmark.circle")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -232,13 +239,13 @@ struct ModelsView: View {
                         Button {
                             appState.useDFlashDraft(model)
                         } label: {
-                            Label("Use Draft", systemImage: "bolt")
+                            Label(L("Use Draft"), systemImage: "bolt")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(StudioTheme.accentSecondary)
                     } else {
-                        Text(model.kind == .mtp ? "Selected through Settings" : "Repair the files to use this model")
+                        Text(model.kind == .mtp ? L("Selected through Settings") : L("Repair the files to use this model"))
                             .font(.system(size: 10))
                             .foregroundStyle(StudioTheme.secondaryText)
                             .frame(maxWidth: .infinity)

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct LogsView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
     @State private var query = ""
     @State private var level: LogLevelFilter = .all
     @State private var followsTail = true
@@ -16,18 +17,18 @@ struct LogsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             StudioPageHeader(
-                eyebrow: "Runtime output",
-                title: "Logs",
-                subtitle: "Incrementally captured stdout and stderr, bounded to the most recent 10,000 lines.",
+                eyebrow: L("Runtime output"),
+                title: L("Logs"),
+                subtitle: L("Incrementally captured stdout and stderr, bounded to the most recent 10,000 lines."),
                 trailing: {
                     AnyView(
                         HStack(spacing: 10) {
-                            Button("Clear") {
+                            Button(L("Clear")) {
                                 appState.logStore.clear()
                             }
                             .buttonStyle(.bordered)
                             .disabled(appState.logStore.entries.isEmpty)
-                            Button("Export…") {
+                            Button(L("Export…")) {
                                 export()
                             }
                             .buttonStyle(.borderedProminent)
@@ -42,7 +43,7 @@ struct LogsView: View {
                 HStack(spacing: 7) {
                     Image(systemName: "magnifyingglass")
                         .foregroundStyle(StudioTheme.secondaryText)
-                    TextField("Filter messages", text: $query)
+                    TextField(L("Filter messages"), text: $query)
                         .textFieldStyle(.plain)
                         .font(.system(size: 12))
                 }
@@ -54,15 +55,15 @@ struct LogsView: View {
                         .stroke(StudioTheme.border, lineWidth: 1)
                 }
 
-                Picker("Level", selection: $level) {
+                Picker(L("Level"), selection: $level) {
                     ForEach(LogLevelFilter.allCases) { filter in
-                        Text(filter.title).tag(filter)
+                        Text(L(filter.title)).tag(filter)
                     }
                 }
                 .pickerStyle(.menu)
                 .frame(width: 130)
 
-                Toggle("Follow", isOn: $followsTail)
+                Toggle(L("Follow"), isOn: $followsTail)
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .frame(width: 92)
@@ -91,10 +92,10 @@ struct LogsView: View {
                     if filtered.isEmpty {
                         StudioEmptyState(
                             systemImage: "terminal",
-                            title: "No matching log lines",
+                            title: L("No matching log lines"),
                             message: appState.logStore.entries.isEmpty
-                                ? "Engine and Studio events will appear here."
-                                : "Try a different search term or log level."
+                                ? L("Engine and Studio events will appear here.")
+                                : L("Try a different search term or log level.")
                         )
                     }
 
@@ -125,13 +126,13 @@ struct LogsView: View {
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(index % 2 == 0 ? Color.white.opacity(0.018) : Color.clear)
+                        .background(index % 2 == 0 ? StudioTheme.stripe : Color.clear)
                         .id(entry.id)
                     }
                 }
                 .padding(8)
             }
-            .background(Color.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(StudioTheme.insetBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .stroke(StudioTheme.border, lineWidth: 1)
@@ -150,7 +151,7 @@ struct LogsView: View {
 
     private func export() {
         let panel = NSSavePanel()
-        panel.title = "Export Studio Logs"
+        panel.title = L("Export Studio Logs")
         panel.nameFieldStringValue = "qwen4-metal-studio-\(Self.fileTimestamp()).log"
         panel.allowedContentTypes = [.plainText]
         panel.canCreateDirectories = true

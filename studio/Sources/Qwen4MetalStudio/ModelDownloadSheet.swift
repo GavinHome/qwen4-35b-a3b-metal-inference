@@ -4,6 +4,7 @@ import SwiftUI
 struct ModelDownloadSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
     @ObservedObject private var manager: ModelDownloadManager
 
     @State private var source: ModelDownloadSource = .huggingFace
@@ -25,25 +26,25 @@ struct ModelDownloadSheet: View {
 
             ScrollView {
                 Form {
-                    Section("Source") {
-                        Picker("Download from", selection: $source) {
+                    Section {
+                        Picker(L("Download from"), selection: $source) {
                             ForEach(ModelDownloadSource.allCases) { source in
                                 Text(source.title).tag(source)
                             }
                         }
                         .pickerStyle(.segmented)
 
-                        TextField("namespace/model", text: $repositoryID)
+                        TextField(L("namespace/model"), text: $repositoryID)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
 
-                        TextField("Local folder name", text: $folderName)
+                        TextField(L("Local folder name"), text: $folderName)
                             .textFieldStyle(.roundedBorder)
                             .autocorrectionDisabled()
 
-                        Picker("Kind", selection: $kind) {
+                        Picker(L("Kind"), selection: $kind) {
                             ForEach(ModelDownloadKind.allCases) { kind in
-                                Text(kind.title).tag(kind)
+                                Text(L(kind.title)).tag(kind)
                             }
                         }
                         .pickerStyle(.segmented)
@@ -54,22 +55,28 @@ struct ModelDownloadSheet: View {
                             .textSelection(.enabled)
                             .lineLimit(2)
                             .truncationMode(.middle)
+                    } header: {
+                        Text(L("Source"))
                     }
 
                     if source == .huggingFace {
-                        Section("Authentication") {
-                            SecureField("Hugging Face token (optional)", text: $hfToken)
+                        Section {
+                            SecureField(L("Hugging Face token (optional)"), text: $hfToken)
                                 .textFieldStyle(.roundedBorder)
-                            Text("The token is passed only through HF_TOKEN for this download and is never saved or logged.")
+                            Text(L("The token is passed only through HF_TOKEN for this download and is never saved or logged."))
                                 .font(.system(size: 10))
                                 .foregroundStyle(StudioTheme.secondaryText)
+                        } header: {
+                            Text(L("Authentication"))
                         }
                     }
 
-                    Section("Command line tools") {
-                        Text("Hugging Face uses `hf download`; ModelScope uses `modelscope download`. Studio searches PATH, explicit CLI path environment variables, ~/.local/bin, ~/bin, and Homebrew locations.")
+                    Section {
+                        Text(L("Hugging Face uses `hf download`; ModelScope uses `modelscope download`. Studio searches PATH, explicit CLI path environment variables, ~/.local/bin, ~/bin, and Homebrew locations."))
                             .font(.system(size: 11))
                             .foregroundStyle(StudioTheme.secondaryText)
+                    } header: {
+                        Text(L("Command line tools"))
                     }
                 }
                 .formStyle(.grouped)
@@ -90,7 +97,7 @@ struct ModelDownloadSheet: View {
             HStack(spacing: 10) {
                 Spacer()
 
-                Button(manager.isActive ? "Cancel" : "Done") {
+                Button(manager.isActive ? L("Cancel") : L("Done")) {
                     if manager.isActive {
                         Task { await manager.cancel() }
                     } else {
@@ -100,7 +107,7 @@ struct ModelDownloadSheet: View {
                 .keyboardShortcut(.cancelAction)
 
                 if !manager.isActive {
-                    Button("Start Download") {
+                    Button(L("Start Download")) {
                         startDownload()
                     }
                     .buttonStyle(.borderedProminent)
@@ -113,7 +120,6 @@ struct ModelDownloadSheet: View {
         .padding(24)
         .frame(width: 640, height: 700)
         .background(StudioTheme.canvas)
-        .preferredColorScheme(.dark)
         .interactiveDismissDisabled(manager.isActive)
         .onAppear {
             if !manager.isActive {
@@ -134,14 +140,14 @@ struct ModelDownloadSheet: View {
             .frame(width: 50, height: 50)
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("DOWNLOAD MODEL")
+                Text(L("DOWNLOAD MODEL"))
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .tracking(1.5)
                     .foregroundStyle(StudioTheme.accent)
-                Text("Add to your local library")
+                Text(L("Add to your local library"))
                     .font(.system(size: 23, weight: .semibold, design: .rounded))
                     .foregroundStyle(StudioTheme.primaryText)
-                Text("Download directly into the resolved models directory used by Studio.")
+                Text(L("Download directly into the resolved models directory used by Studio."))
                     .font(.system(size: 12))
                     .foregroundStyle(StudioTheme.secondaryText)
             }
@@ -182,14 +188,14 @@ struct ModelDownloadSheet: View {
             if manager.state == .completed, let target = manager.targetDirectory {
                 Divider().overlay(StudioTheme.border)
                 HStack(spacing: 10) {
-                    Button("Open Folder", systemImage: "folder") {
+                    Button(L("Open Folder"), systemImage: "folder") {
                         NSWorkspace.shared.open(target)
                     }
                     .buttonStyle(.bordered)
 
                     Spacer()
 
-                    Button("Use Model", systemImage: "checkmark.circle") {
+                    Button(L("Use Model"), systemImage: "checkmark.circle") {
                         useCompletedModel()
                     }
                     .buttonStyle(.borderedProminent)
@@ -197,7 +203,7 @@ struct ModelDownloadSheet: View {
                     .disabled(!canUseCompletedModel)
                 }
                 if !canUseCompletedModel {
-                    Text("Use Model becomes available after the downloaded files are recognized as a ready model of the selected kind.")
+                    Text(L("Use Model becomes available after the downloaded files are recognized as a ready model of the selected kind."))
                         .font(.system(size: 10))
                         .foregroundStyle(StudioTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)

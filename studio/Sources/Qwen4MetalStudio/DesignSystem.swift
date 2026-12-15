@@ -1,19 +1,76 @@
 import SwiftUI
 
 enum StudioTheme {
-    static let canvas = Color(red: 0.027, green: 0.039, blue: 0.055)
-    static let canvasSecondary = Color(red: 0.043, green: 0.063, blue: 0.082)
-    static let surface = Color(red: 0.067, green: 0.091, blue: 0.112)
-    static let surfaceRaised = Color(red: 0.086, green: 0.116, blue: 0.139)
-    static let accent = Color(red: 0.365, green: 0.898, blue: 0.780)
-    static let accentSecondary = Color(red: 0.976, green: 0.655, blue: 0.412)
-    static let info = Color(red: 0.451, green: 0.686, blue: 0.980)
-    static let warning = Color(red: 0.980, green: 0.761, blue: 0.412)
-    static let danger = Color(red: 0.980, green: 0.451, blue: 0.471)
-    static let success = Color(red: 0.451, green: 0.898, blue: 0.620)
-    static let primaryText = Color(red: 0.937, green: 0.961, blue: 0.976)
-    static let secondaryText = Color(red: 0.604, green: 0.671, blue: 0.714)
-    static let border = Color.white.opacity(0.085)
+    /// Builds a color that resolves differently for light and dark appearance.
+    private static func adaptive(light: Color, dark: Color) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            return isDark ? NSColor(dark) : NSColor(light)
+        })
+    }
+
+    static let canvas = adaptive(
+        light: Color(red: 0.953, green: 0.961, blue: 0.976),
+        dark: Color(red: 0.027, green: 0.039, blue: 0.055)
+    )
+    static let canvasSecondary = adaptive(
+        light: Color(red: 0.910, green: 0.925, blue: 0.949),
+        dark: Color(red: 0.043, green: 0.063, blue: 0.082)
+    )
+    static let surface = adaptive(
+        light: .white,
+        dark: Color(red: 0.067, green: 0.091, blue: 0.112)
+    )
+    static let surfaceRaised = adaptive(
+        light: .white,
+        dark: Color(red: 0.086, green: 0.116, blue: 0.139)
+    )
+    static let accent = adaptive(
+        light: Color(red: 0.027, green: 0.620, blue: 0.500),
+        dark: Color(red: 0.365, green: 0.898, blue: 0.780)
+    )
+    static let accentSecondary = adaptive(
+        light: Color(red: 0.800, green: 0.420, blue: 0.050),
+        dark: Color(red: 0.976, green: 0.655, blue: 0.412)
+    )
+    static let info = adaptive(
+        light: Color(red: 0.145, green: 0.475, blue: 0.878),
+        dark: Color(red: 0.451, green: 0.686, blue: 0.980)
+    )
+    static let warning = adaptive(
+        light: Color(red: 0.760, green: 0.500, blue: 0.020),
+        dark: Color(red: 0.980, green: 0.761, blue: 0.412)
+    )
+    static let danger = adaptive(
+        light: Color(red: 0.820, green: 0.200, blue: 0.240),
+        dark: Color(red: 0.980, green: 0.451, blue: 0.471)
+    )
+    static let success = adaptive(
+        light: Color(red: 0.090, green: 0.620, blue: 0.360),
+        dark: Color(red: 0.451, green: 0.898, blue: 0.620)
+    )
+    static let primaryText = adaptive(
+        light: Color(red: 0.090, green: 0.125, blue: 0.169),
+        dark: Color(red: 0.937, green: 0.961, blue: 0.976)
+    )
+    static let secondaryText = adaptive(
+        light: Color(red: 0.365, green: 0.420, blue: 0.478),
+        dark: Color(red: 0.604, green: 0.671, blue: 0.714)
+    )
+    static let border = adaptive(
+        light: Color.black.opacity(0.10),
+        dark: Color.white.opacity(0.085)
+    )
+    /// Subtle row stripe for dense lists.
+    static let stripe = adaptive(
+        light: Color.black.opacity(0.04),
+        dark: Color.white.opacity(0.018)
+    )
+    /// Inset background for embedded list surfaces.
+    static let insetBackground = adaptive(
+        light: Color.black.opacity(0.05),
+        dark: Color.black.opacity(0.16)
+    )
 }
 
 struct StudioCanvas: View {

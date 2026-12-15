@@ -10,8 +10,10 @@ struct EngineLaunchCommand: Equatable, Sendable {
     var commandLine: String {
         let executable = ShellEscape.quote(executableURL.path)
         let arguments = self.arguments.map(ShellEscape.quote).joined(separator: " ")
-        let strictMath = ShellEscape.quote("MOMETAL_STRICT_MATH=\(environment["MOMETAL_STRICT_MATH"] ?? "0")")
-        return "\(strictMath) \(executable) \(arguments)"
+        // The engine enables strict math whenever MOMETAL_STRICT_MATH is present, so the
+        // variable is only included in the preview when strict math is actually enabled.
+        let strictPrefix = environment["MOMETAL_STRICT_MATH"].map { "\(ShellEscape.quote("MOMETAL_STRICT_MATH=\($0)")) " } ?? ""
+        return "\(strictPrefix)\(executable) \(arguments)"
     }
 }
 
@@ -37,6 +39,18 @@ enum EngineCommandBuilder {
         }
         guard configuration.mtpDepth >= 0 else {
             throw EngineLaunchError.invalidMTPDepth(configuration.mtpDepth)
+        }
+        guard configuration.loopDepth >= 0 else {
+            throw EngineLaunchError.invalidLoopDepth(configuration.loopDepth)
+        }
+        guard configuration.sparseKVBudget >= 0 else {
+            throw EngineLaunchError.invalidSparseKVBudget(configuration.sparseKVBudget)
+        }
+        guard configuration.maxDiskCacheGB >= 0 else {
+            throw EngineLaunchError.invalidDiskCacheLimit(configuration.maxDiskCacheGB)
+        }
+        guard configuration.minCacheTokens >= 0 else {
+            throw EngineLaunchError.invalidMinCacheTokens(configuration.minCacheTokens)
         }
 
         var arguments = [
@@ -71,6 +85,26 @@ enum EngineCommandBuilder {
             arguments += ["--mtp-depth", String(configuration.mtpDepth)]
         }
 
+        switch configuration.loopMode {
+        case .auto:
+            arguments += ["--loop"]
+            if configuration.loopDepth > 0 {
+                arguments += ["--loop-depth", String(configuration.loopDepth)]
+            }
+        case .off:
+            break
+        case .custom:
+            let path = try requiredCustomPath(configuration.loopPath, kind: "Loop adapter")
+            arguments += ["--loop", path]
+            if configuration.loopDepth > 0 {
+                arguments += ["--loop-depth", String(configuration.loopDepth)]
+            }
+        }
+
+        if !configuration.pldEnabled {
+            arguments += ["--no-pld"]
+        }
+
         switch configuration.aneMode {
         case .auto:
             arguments += ["--ane-models", "auto"]
@@ -81,13 +115,50 @@ enum EngineCommandBuilder {
             arguments += ["--ane-models", path]
         }
 
+        let trimmedANETag = configuration.aneTag.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedANETag.isEmpty, trimmedANETag.lowercased() != "auto" {
+            arguments += ["--ane-tag", trimmedANETag]
+        }
+        if !configuration.aneShare {
+            arguments += ["--no-ane-share"]
+        }
+
+        if configuration.sparseKVBudget > 0 {
+            arguments += ["--sparse-kv-budget", String(configuration.sparseKVBudget)]
+        }
+
+        let trimmedCacheDir = configuration.cacheDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedCacheDir.isEmpty {
+            arguments += ["--cache-dir", EngineLocator.expandedPath(trimmedCacheDir)]
+            if configuration.maxDiskCacheGB != 6 {
+                arguments += ["--max-disk-cache-gb", String(configuration.maxDiskCacheGB)]
+            }
+            if configuration.minCacheTokens != 1_024 {
+                arguments += ["--min-cache-tokens", String(configuration.minCacheTokens)]
+            }
+        }
+
+        let trimmedCorsOrigin = configuration.corsOrigin.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedCorsOrigin.isEmpty {
+            arguments += ["--cors-origin", trimmedCorsOrigin]
+        }
+        if !configuration.keepWarm {
+            arguments += ["--no-keep-warm"]
+        }
+
         let trimmedModelName = configuration.modelName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedModelName.isEmpty {
             arguments += ["--model-name", trimmedModelName]
         }
 
         var launchEnvironment = environment
-        launchEnvironment["MOMETAL_STRICT_MATH"] = configuration.strictMath ? "1" : "0"
+        // The engine enables strict math whenever the variable is present, so it must be
+        // removed entirely when strict math is disabled (setting "0" would still enable it).
+        if configuration.strictMath {
+            launchEnvironment["MOMETAL_STRICT_MATH"] = "1"
+        } else {
+            launchEnvironment.removeValue(forKey: "MOMETAL_STRICT_MATH")
+        }
         let trimmedAPIKey = configuration.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedAPIKey.isEmpty {
             launchEnvironment["MOMETAL_API_KEY"] = trimmedAPIKey
@@ -118,6 +189,10 @@ enum EngineLaunchError: LocalizedError, Equatable {
     case invalidContextLength(Int)
     case invalidKVBits(Int)
     case invalidMTPDepth(Int)
+    case invalidLoopDepth(Int)
+    case invalidSparseKVBudget(Int)
+    case invalidDiskCacheLimit(Int)
+    case invalidMinCacheTokens(Int)
     case missingCustomPath(String)
     case executableNotFound(String)
     case alreadyRunning(Int32?)
@@ -138,6 +213,14 @@ enum EngineLaunchError: LocalizedError, Equatable {
             "KV precision must be 4, 8, or 16 bits (received \(bits))."
         case .invalidMTPDepth(let depth):
             "MTP depth cannot be negative (received \(depth))."
+        case .invalidLoopDepth(let depth):
+            "Loop depth cannot be negative (received \(depth))."
+        case .invalidSparseKVBudget(let budget):
+            "Sparse KV budget cannot be negative (received \(budget))."
+        case .invalidDiskCacheLimit(let limit):
+            "Disk cache limit cannot be negative (received \(limit)) GiB."
+        case .invalidMinCacheTokens(let tokens):
+            "Minimum cache tokens cannot be negative (received \(tokens))."
         case .missingCustomPath(let kind):
             "Choose a custom \(kind) folder or select Auto/Off."
         case .executableNotFound(let path):

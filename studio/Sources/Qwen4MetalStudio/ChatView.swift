@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ChatView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
     @State private var draft = ""
     @State private var selectedModel = ""
 
@@ -17,13 +18,13 @@ struct ChatView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             StudioPageHeader(
-                eyebrow: "OpenAI compatible",
-                title: "Chat",
-                subtitle: "A native streaming workspace for the local Qwen4 server.",
+                eyebrow: L("OpenAI compatible"),
+                title: L("Chat"),
+                subtitle: L("A native streaming workspace for the local Qwen4 server."),
                 trailing: {
                     AnyView(
                         HStack(spacing: 10) {
-                            Picker("Model", selection: $selectedModel) {
+                            Picker(L("Model"), selection: $selectedModel) {
                                 ForEach(availableModels, id: \.self) { model in
                                     Text(model).tag(model)
                                 }
@@ -34,7 +35,7 @@ struct ChatView: View {
                             Button {
                                 appState.clearChat()
                             } label: {
-                                Label("New Chat", systemImage: "square.and.pencil")
+                                Label(L("New Chat"), systemImage: "square.and.pencil")
                             }
                             .buttonStyle(.bordered)
                             .disabled(appState.isStreaming)
@@ -47,12 +48,12 @@ struct ChatView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "power.plug")
                         .foregroundStyle(StudioTheme.warning)
-                    Text("The local API is not reachable. Start the engine or check the configured port.")
+                    Text(L("The local API is not reachable. Start the engine or check the configured port."))
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.secondaryText)
                     Spacer()
                     if !appState.engineState.isActive {
-                        Button("Start Engine") {
+                        Button(L("Start Engine")) {
                             Task { await appState.startEngine() }
                         }
                         .buttonStyle(.borderedProminent)
@@ -101,13 +102,13 @@ struct ChatView: View {
                     if appState.chatItems.isEmpty {
                         StudioEmptyState(
                             systemImage: "bubble.left.and.bubble.right",
-                            title: "Start a local conversation",
-                            message: "Messages stream directly from qwen4-metal4. No cloud service or third-party client is involved.",
+                            title: L("Start a local conversation"),
+                            message: L("Messages stream directly from qwen4-metal4. No cloud service or third-party client is involved."),
                             action: {
                                 AnyView(
                                     HStack(spacing: 8) {
-                                        StudioTag(title: "SSE streaming", systemImage: "waveform.path")
-                                        StudioTag(title: "Loopback only", tint: StudioTheme.info, systemImage: "lock")
+                                        StudioTag(title: L("SSE streaming"), systemImage: "waveform.path")
+                                        StudioTag(title: L("Loopback only"), tint: StudioTheme.info, systemImage: "lock")
                                     }
                                 )
                             }
@@ -149,7 +150,7 @@ struct ChatView: View {
                             .frame(maxWidth: 640, alignment: .leading)
                             .padding(.top, 6)
                     } label: {
-                        Label("Reasoning", systemImage: "brain")
+                        Label(L("Reasoning"), systemImage: "brain")
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(StudioTheme.secondaryText)
                     }
@@ -159,7 +160,7 @@ struct ChatView: View {
                 }
 
                 HStack(alignment: .bottom, spacing: 8) {
-                    Text(item.content.isEmpty && item.isStreaming ? "Waiting for the first token…" : item.content)
+                    Text(item.content.isEmpty && item.isStreaming ? L("Waiting for the first token…") : item.content)
                         .font(.system(size: 13))
                         .foregroundStyle(StudioTheme.primaryText)
                         .textSelection(.enabled)
@@ -197,7 +198,7 @@ struct ChatView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            TextField("Message Qwen4…", text: $draft, axis: .vertical)
+            TextField(L("Message Qwen4…"), text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .foregroundStyle(StudioTheme.primaryText)
@@ -220,7 +221,7 @@ struct ChatView: View {
                         .foregroundStyle(StudioTheme.danger)
                 }
                 .buttonStyle(.plain)
-                .help("Stop streaming")
+                .help(L("Stop streaming"))
             } else {
                 Button {
                     send()
@@ -232,7 +233,7 @@ struct ChatView: View {
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .help("Send (Command-Return)")
+                .help(L("Send (Command-Return)"))
             }
         }
         .padding(12)

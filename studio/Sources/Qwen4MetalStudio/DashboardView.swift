@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
     let onOpenModels: () -> Void
     let onOpenLogs: () -> Void
 
@@ -9,9 +10,9 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 StudioPageHeader(
-                    eyebrow: "Local inference",
-                    title: "Engine",
-                    subtitle: "Launch, monitor, and control the native qwen4-metal4 server.",
+                    eyebrow: L("Local inference"),
+                    title: L("Engine"),
+                    subtitle: L("Launch, monitor, and control the native qwen4-metal4 server."),
                     trailing: {
                         AnyView(
                             Button {
@@ -20,7 +21,7 @@ struct DashboardView: View {
                                 if appState.isRefreshing {
                                     ProgressView().controlSize(.small)
                                 } else {
-                                    Label("Refresh", systemImage: "arrow.clockwise")
+                                    Label(L("Refresh"), systemImage: "arrow.clockwise")
                                 }
                             }
                             .buttonStyle(.bordered)
@@ -36,7 +37,7 @@ struct DashboardView: View {
 
                 if appState.restartRequired {
                     notice(
-                        "The launch profile changed while the engine was running. Restart to apply the new settings.",
+                        L("The launch profile changed while the engine was running. Restart to apply the new settings."),
                         tint: StudioTheme.warning,
                         systemImage: "exclamationmark.triangle.fill"
                     )
@@ -44,27 +45,27 @@ struct DashboardView: View {
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 12) {
                     StudioMetric(
-                        title: "API status",
-                        value: appState.health?.status.capitalized ?? "Unavailable",
-                        detail: appState.health == nil ? "Waiting for /health" : "127.0.0.1:\(appState.configuration.port)",
+                        title: L("API status"),
+                        value: appState.health?.status.capitalized ?? L("Unavailable"),
+                        detail: appState.health == nil ? L("Waiting for /health") : "127.0.0.1:\(appState.configuration.port)",
                         systemImage: "stethoscope"
                     )
                     StudioMetric(
-                        title: "Loaded model",
+                        title: L("Loaded model"),
                         value: appState.health?.model ?? appState.configuration.displayModelName,
-                        detail: appState.health?.arch.map { "Architecture: \($0)" } ?? "No health payload yet",
+                        detail: appState.health?.arch.map { L("Architecture") + ": \($0)" } ?? L("No health payload yet"),
                         systemImage: "cube"
                     )
                     StudioMetric(
-                        title: "Cached position",
+                        title: L("Cached position"),
                         value: appState.health?.position.map(Self.tokenCount) ?? "—",
-                        detail: "Tokens already in the KV context",
+                        detail: L("Tokens already in the KV context"),
                         systemImage: "memorychip"
                     )
                     StudioMetric(
-                        title: "Context capacity",
+                        title: L("Context capacity"),
                         value: Self.tokenCount(appState.configuration.maxSequenceLength),
-                        detail: "\(appState.configuration.kvBits)-bit KV cache",
+                        detail: String(format: L("%lld-bit KV cache"), appState.configuration.kvBits),
                         systemImage: "rectangle.and.hand.point.up.left"
                     )
                 }
@@ -72,72 +73,72 @@ struct DashboardView: View {
                 HStack(alignment: .top, spacing: 18) {
                     StudioCard {
                         VStack(alignment: .leading, spacing: 15) {
-                            sectionTitle("Runtime statistics", systemImage: "chart.xyaxis.line")
+                            sectionTitle(L("Runtime statistics"), systemImage: "chart.xyaxis.line")
                             if let stats = appState.stats {
-                                statisticRow("Decode", value: Self.rate(stats.tokensPerSecond))
-                                statisticRow("Prefill", value: Self.rate(stats.prefillTokensPerSecond))
+                                statisticRow(L("Decode"), value: Self.rate(stats.tokensPerSecond))
+                                statisticRow(L("Prefill"), value: Self.rate(stats.prefillTokensPerSecond))
                                 statisticRow("TTFT", value: stats.ttftMs?.avgMs.map { String(format: "%.0f ms", $0) } ?? "—")
-                                statisticRow("Draft acceptance", value: stats.speculationAcceptance.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
-                                statisticRow("Prompt tokens", value: stats.promptTokens.map(Self.tokenCount) ?? "—")
-                                statisticRow("Generated tokens", value: stats.generatedTokens.map(Self.tokenCount) ?? "—")
-                                statisticRow("Active requests", value: stats.activeRequests.map(String.init) ?? "—")
+                                statisticRow(L("Draft acceptance"), value: stats.speculationAcceptance.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
+                                statisticRow(L("Prompt tokens"), value: stats.promptTokens.map(Self.tokenCount) ?? "—")
+                                statisticRow(L("Generated tokens"), value: stats.generatedTokens.map(Self.tokenCount) ?? "—")
+                                statisticRow(L("Active requests"), value: stats.activeRequests.map(String.init) ?? "—")
                             } else if appState.health == nil {
-                                Text("Start the engine to load runtime statistics.")
+                                Text(L("Start the engine to load runtime statistics."))
                                     .font(.system(size: 12))
                                     .foregroundStyle(StudioTheme.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
                             } else {
-                                Text("This engine build does not expose /v1/stats.")
+                                Text(L("This engine build does not expose /v1/stats."))
                                     .font(.system(size: 12))
                                     .foregroundStyle(StudioTheme.secondaryText)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Text("Health, model discovery, and chat remain fully functional.")
+                                Text(L("Health, model discovery, and chat remain fully functional."))
                                     .font(.system(size: 11))
                                     .foregroundStyle(StudioTheme.secondaryText.opacity(0.8))
                             }
 
                             if let status = appState.status {
                                 Divider().overlay(StudioTheme.border)
-                                sectionTitle("Memory & process", systemImage: "memorychip")
+                                sectionTitle(L("Memory & process"), systemImage: "memorychip")
                                 statisticRow("RSS", value: status.process?.residentSizeBytes.map(Self.bytes) ?? "—")
-                                statisticRow("Peak RSS", value: status.process?.residentPeakBytes.map(Self.bytes) ?? "—")
-                                statisticRow("Phys footprint", value: status.process?.physFootprintBytes.map(Self.bytes) ?? "—")
-                                statisticRow("GPU allocated", value: status.gpu?.currentAllocatedBytes.map(Self.bytes) ?? "—")
-                                statisticRow("KV cache", value: status.model?.kvBytes.map(Self.bytes) ?? "—")
-                                statisticRow("Mapped weights", value: status.model?.mappedWeightBytes.map(Self.bytes) ?? "—")
-                                statisticRow("Uptime", value: status.uptimeSeconds.map(Self.duration) ?? "—")
+                                statisticRow(L("Peak RSS"), value: status.process?.residentPeakBytes.map(Self.bytes) ?? "—")
+                                statisticRow(L("Phys footprint"), value: status.process?.physFootprintBytes.map(Self.bytes) ?? "—")
+                                statisticRow(L("GPU allocated"), value: status.gpu?.currentAllocatedBytes.map(Self.bytes) ?? "—")
+                                statisticRow(L("KV cache"), value: status.model?.kvBytes.map(Self.bytes) ?? "—")
+                                statisticRow(L("Mapped weights"), value: status.model?.mappedWeightBytes.map(Self.bytes) ?? "—")
+                                statisticRow(L("Uptime"), value: status.uptimeSeconds.map(Self.duration) ?? "—")
                             }
                         }
                     }
 
                     StudioCard {
                         VStack(alignment: .leading, spacing: 15) {
-                            sectionTitle("Launch profile", systemImage: "slider.horizontal.3")
+                            sectionTitle(L("Launch profile"), systemImage: "slider.horizontal.3")
                             HStack(spacing: 7) {
-                                StudioTag(title: "\(appState.configuration.kvBits)-bit KV", systemImage: "memorychip")
+                                StudioTag(title: String(format: L("%lld-bit KV"), appState.configuration.kvBits), systemImage: "memorychip")
                                 StudioTag(
-                                    title: appState.configuration.dflashMode == .off ? "DFlash off" : "DFlash 2",
+                                    title: appState.configuration.dflashMode == .off ? L("DFlash off") : "DFlash 2",
                                     tint: StudioTheme.accentSecondary,
                                     systemImage: "bolt"
                                 )
                                 StudioTag(
-                                    title: appState.configuration.aneMode == .off ? "GPU only" : "ANE auto",
+                                    title: appState.configuration.aneMode == .off ? L("GPU only") : L("ANE auto"),
                                     tint: StudioTheme.info,
                                     systemImage: "cpu"
                                 )
                             }
                             VStack(alignment: .leading, spacing: 9) {
-                                profileRow("Engine", value: EngineLocator.expandedPath(appState.configuration.enginePath))
-                                profileRow("Model", value: appState.configuration.expandedModelPath)
-                                profileRow("Bind address", value: "127.0.0.1:\(appState.configuration.port)")
-                                profileRow("Strict math", value: appState.configuration.strictMath ? "Enabled" : "Disabled")
+                                profileRow(L("Engine"), value: EngineLocator.expandedPath(appState.configuration.enginePath))
+                                profileRow(L("Model"), value: appState.configuration.expandedModelPath)
+                                profileRow(L("Bind address"), value: "127.0.0.1:\(appState.configuration.port)")
+                                profileRow(L("Strict math"), value: appState.configuration.strictMath ? L("Enabled") : L("Disabled"))
                             }
                             HStack(spacing: 10) {
-                                Button("Manage Models", systemImage: "square.stack.3d.up") {
+                                Button(L("Manage Models"), systemImage: "square.stack.3d.up") {
                                     onOpenModels()
                                 }
                                 .buttonStyle(.bordered)
-                                Button("View Logs", systemImage: "terminal") {
+                                Button(L("View Logs"), systemImage: "terminal") {
                                     onOpenLogs()
                                 }
                                 .buttonStyle(.bordered)
@@ -166,7 +167,7 @@ struct DashboardView: View {
 
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 9) {
-                        Text(appState.engineState.title)
+                        Text(L(appState.engineState.title))
                             .font(.system(size: 21, weight: .semibold, design: .rounded))
                             .foregroundStyle(StudioTheme.primaryText)
                         if appState.engineState == .starting || appState.engineState == .stopping {
@@ -178,7 +179,7 @@ struct DashboardView: View {
                         .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(StudioTheme.secondaryText)
                         .lineLimit(1)
-                    Text("OpenAI-compatible API at \(appState.apiBaseURL.absoluteString)")
+                    Text(String(format: L("OpenAI-compatible API at %@"), appState.apiBaseURL.absoluteString))
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.secondaryText.opacity(0.85))
                 }
@@ -189,7 +190,7 @@ struct DashboardView: View {
                     Button {
                         Task { await appState.restartEngine() }
                     } label: {
-                        Label("Restart", systemImage: "arrow.clockwise")
+                        Label(L("Restart"), systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.bordered)
                     .disabled(appState.engineState == .starting || appState.engineState == .stopping)
@@ -198,7 +199,7 @@ struct DashboardView: View {
                         Task { await appState.toggleEngine() }
                     } label: {
                         Label(
-                            appState.engineState.isActive ? "Stop" : "Start Engine",
+                            appState.engineState.isActive ? L("Stop") : L("Start Engine"),
                             systemImage: appState.engineState.isActive ? "stop.fill" : "play.fill"
                         )
                     }

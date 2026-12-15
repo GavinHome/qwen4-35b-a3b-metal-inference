@@ -5,11 +5,13 @@ import SwiftUI
 @main
 struct Qwen4MetalStudioApp: App {
     @StateObject private var appState = AppState()
+    @StateObject private var appSettings = AppSettings()
 
     var body: some Scene {
         WindowGroup("Qwen4 Metal Studio") {
             RootView()
                 .environmentObject(appState)
+                .environmentObject(appSettings)
                 .frame(minWidth: 1_020, minHeight: 680)
         }
         .defaultSize(width: 1_180, height: 780)
@@ -17,19 +19,28 @@ struct Qwen4MetalStudioApp: App {
         .windowToolbarStyle(.unifiedCompact)
         .commands {
             CommandGroup(after: .newItem) {
-                Button("New Chat") {
+                Button(L("New Chat")) {
                     appState.clearChat()
                 }
                 .keyboardShortcut("n", modifiers: [.command])
                 .disabled(appState.isStreaming)
             }
             CommandGroup(after: .appSettings) {
-                Button("Engine Settings") {
+                Button(L("Engine Settings")) {
                     NotificationCenter.default.post(name: .studioOpenSettings, object: nil)
                 }
                 .keyboardShortcut(",", modifiers: [.command])
             }
         }
+    }
+}
+
+@MainActor
+extension AppSettings {
+    /// Identity for the root view subtree; forces a full rebuild whenever the
+    /// selected language changes so deeply nested Form/picker content refreshes.
+    var refreshKey: String {
+        language.rawValue + "-" + String(StudioLocalization.shared.isChinese)
     }
 }
 
@@ -79,6 +90,7 @@ enum StudioSection: String, CaseIterable, Identifiable {
 
 struct RootView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
     @State private var selection: StudioSection? = .engine
 
     var body: some View {
@@ -98,8 +110,9 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .preferredColorScheme(.dark)
-        .navigationTitle(selection?.title ?? "Qwen4 Metal Studio")
+        .id(appSettings.refreshKey)
+        .preferredColorScheme(appSettings.appearance.resolvedColorScheme)
+        .navigationTitle(selection.map { L($0.title) } ?? "Qwen4 Metal Studio")
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             appState.shutdown()
         }
@@ -141,7 +154,7 @@ struct RootView: View {
             .padding(.top, 22)
             .padding(.bottom, 18)
 
-            Text("Workspace")
+            Text(L("Workspace"))
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .tracking(1.2)
                 .foregroundStyle(StudioTheme.secondaryText)
@@ -164,7 +177,7 @@ struct RootView: View {
                         .fill(appState.engineState.tint)
                         .frame(width: 8, height: 8)
                         .shadow(color: appState.engineState.tint.opacity(0.65), radius: 6)
-                    Text(appState.engineState.title)
+                    Text(L(appState.engineState.title))
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                     Spacer()
                     if let pid = appState.enginePID {
@@ -181,7 +194,7 @@ struct RootView: View {
                     Task { await appState.toggleEngine() }
                 } label: {
                     Label(
-                        appState.engineState.isActive ? "Stop Engine" : "Start Engine",
+                        appState.engineState.isActive ? L("Stop Engine") : L("Start Engine"),
                         systemImage: appState.engineState.isActive ? "stop.fill" : "play.fill"
                     )
                     .frame(maxWidth: .infinity)
@@ -213,10 +226,10 @@ struct RootView: View {
                     .frame(width: 20)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(section.title)
+                    Text(L(section.title))
                         .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(StudioTheme.primaryText)
-                    Text(section.subtitle)
+                    Text(L(section.subtitle))
                         .font(.system(size: 10))
                         .foregroundStyle(StudioTheme.secondaryText)
                 }
