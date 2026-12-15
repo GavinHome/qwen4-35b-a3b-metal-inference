@@ -40,13 +40,16 @@ final class AppState: ObservableObject {
     @Published private(set) var chatItems: [ChatItem] = []
     @Published private(set) var isStreaming = false
     @Published var chatError: String?
+    @Published private(set) var lastSelectedModelName: String?
 
     let logStore: LogStore
     let modelLibrary: ModelLibrary
     let modelDownloadManager: ModelDownloadManager
     let engine: EngineSupervisor
+    let lastRunStore = LastRunSnapshotStore()
 
     private let configurationStore: ConfigurationStore
+    private let modelProfiles = ModelProfileStore()
     private let client = EngineClient()
     private var monitorTask: Task<Void, Never>?
     private var activeChatStream: ChatStream?
@@ -67,7 +70,7 @@ final class AppState: ObservableObject {
 
         logStore.append(line: "Qwen4 Metal Studio is ready.", source: "studio", level: .success)
         logStore.append(
-            line: "Engine executable: \(EngineLocator.expandedPath(configuration.enginePath))",
+            line: "Engine executable: \(EngineLocator.abbreviatingHome(EngineLocator.expandedPath(configuration.enginePath)))",
             source: "studio",
             level: .debug
         )
@@ -167,6 +170,10 @@ final class AppState: ObservableObject {
         do { stats = try await statsRequest } catch { stats = nil }
         do { remoteModels = try await modelsRequest } catch { remoteModels = [] }
         lastRefreshDate = Date()
+
+        if health != nil {
+            lastRunStore.record(health: health, status: status, stats: stats)
+        }
     }
 
     func updateConfiguration(_ update: (inout EngineConfiguration) -> Void) {
@@ -175,6 +182,10 @@ final class AppState: ObservableObject {
         guard copy != configuration else { return }
         let wasRunning = engine.state.isActive
         configuration = copy
+        let expandedPath = copy.expandedModelPath
+        if !expandedPath.isEmpty {
+            modelProfiles.save(ModelLaunchProfile(from: copy), for: expandedPath)
+        }
         logStore.append(
             line: wasRunning
                 ? "Configuration changed. Restart the engine to apply it."
@@ -198,11 +209,23 @@ final class AppState: ObservableObject {
 
     func useMainModel(_ model: LocalModel) {
         guard model.isUsableAsMainModel else { return }
+        let remembered = modelProfiles.profile(for: model.path.path)
         updateConfiguration {
             $0.modelPath = model.path.path
             $0.modelName = model.name
+            if let remembered {
+                remembered.applying(to: &$0)
+            }
         }
+        lastSelectedModelName = model.name
         logStore.append(line: "Selected main model \(model.name).", source: "studio", level: .success)
+        if remembered != nil {
+            logStore.append(line: "Applied remembered configuration for \(model.name).", source: "studio", level: .info)
+        }
+    }
+
+    func clearLastSelectedModel() {
+        lastSelectedModelName = nil
     }
 
     func useDFlashDraft(_ model: LocalModel) {

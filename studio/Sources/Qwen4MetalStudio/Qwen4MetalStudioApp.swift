@@ -181,12 +181,12 @@ struct RootView: View {
                         .font(.system(size: 12, weight: .semibold, design: .rounded))
                     Spacer()
                     if let pid = appState.enginePID {
-                        Text("PID \(pid)")
+                        Text(verbatim: "PID \(pid)")
                             .font(.system(size: 10, design: .monospaced))
                             .foregroundStyle(StudioTheme.secondaryText)
                     }
                 }
-                Text("127.0.0.1:\(appState.configuration.port)")
+                Text(verbatim: "127.0.0.1:\(appState.configuration.port)")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(StudioTheme.secondaryText)
 
@@ -253,7 +253,7 @@ struct RootView: View {
         case .engine:
             DashboardView(onOpenModels: { selection = .models }, onOpenLogs: { selection = .logs })
         case .models:
-            ModelsView()
+            ModelsView(onOpenEngine: { selection = .engine })
         case .chat:
             ChatView()
         case .logs:

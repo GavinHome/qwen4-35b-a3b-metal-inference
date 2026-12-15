@@ -8,6 +8,12 @@ struct ModelsView: View {
     @State private var deleteError: String?
     @State private var showingDownloadSheet = false
 
+    private let onOpenEngine: () -> Void
+
+    init(onOpenEngine: @escaping () -> Void = { }) {
+        self.onOpenEngine = onOpenEngine
+    }
+
     private var library: ModelLibrary { appState.modelLibrary }
 
     var body: some View {
@@ -57,7 +63,7 @@ struct ModelsView: View {
                         systemImage: "internaldrive"
                     )
                     Spacer()
-                    Text(library.modelsDirectory.path)
+                    Text(EngineLocator.abbreviatingHome(library.modelsDirectory.path))
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundStyle(StudioTheme.secondaryText)
                         .textSelection(.enabled)
@@ -72,6 +78,10 @@ struct ModelsView: View {
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(StudioTheme.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                }
+
+                if let selectedName = appState.lastSelectedModelName {
+                    selectedModelBanner(selectedName)
                 }
 
                 if library.isScanning && library.models.isEmpty {
@@ -143,8 +153,41 @@ struct ModelsView: View {
             Text(String(
                 format: L("This permanently removes %@ of local model files from %@. This cannot be undone."),
                 model.formattedSize,
-                model.path.path
+                EngineLocator.abbreviatingHome(model.path.path)
             ))
+        }
+    }
+
+    private func selectedModelBanner(_ name: String) -> some View {
+        HStack(alignment: .top, spacing: 11) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(StudioTheme.success)
+                .padding(.top, 1)
+            Text(String(format: L("%@ is now the main model. Its remembered settings were applied."), name))
+                .font(.system(size: 12))
+                .foregroundStyle(StudioTheme.primaryText.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 12)
+            Button(L("Open Engine")) {
+                onOpenEngine()
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .tint(StudioTheme.accent)
+            Button {
+                appState.clearLastSelectedModel()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(StudioTheme.secondaryText)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .background(StudioTheme.success.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(StudioTheme.success.opacity(0.22), lineWidth: 1)
         }
     }
 
@@ -216,7 +259,7 @@ struct ModelsView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(StudioTheme.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text(model.path.path)
+                    Text(EngineLocator.abbreviatingHome(model.path.path))
                         .font(.system(size: 9, design: .monospaced))
                         .foregroundStyle(StudioTheme.secondaryText.opacity(0.72))
                         .lineLimit(1)

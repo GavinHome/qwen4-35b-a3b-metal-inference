@@ -173,7 +173,7 @@ struct ModelDownloadSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if let progress = manager.progress {
-                    Text("\(Int((progress * 100).rounded()))%")
+                    Text(verbatim: "\(Int((progress * 100).rounded()))%")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
                         .foregroundStyle(statusTint)
                 }

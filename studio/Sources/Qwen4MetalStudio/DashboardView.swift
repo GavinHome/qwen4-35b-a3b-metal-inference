@@ -43,22 +43,27 @@ struct DashboardView: View {
                     )
                 }
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))], spacing: 12) {
+                LazyVGrid(columns: [
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12),
+                    GridItem(.flexible(), spacing: 12),
+                ], spacing: 12) {
                     StudioMetric(
                         title: L("API status"),
-                        value: appState.health?.status.capitalized ?? L("Unavailable"),
-                        detail: appState.health == nil ? L("Waiting for /health") : "127.0.0.1:\(appState.configuration.port)",
+                        value: appState.health?.status.capitalized ?? lastRunHealth?.status.capitalized ?? L("Unavailable"),
+                        detail: apiStatusDetail,
                         systemImage: "stethoscope"
                     )
                     StudioMetric(
                         title: L("Loaded model"),
-                        value: appState.health?.model ?? appState.configuration.displayModelName,
-                        detail: appState.health?.arch.map { L("Architecture") + ": \($0)" } ?? L("No health payload yet"),
+                        value: loadedModelValue,
+                        detail: loadedModelDetail,
                         systemImage: "cube"
                     )
                     StudioMetric(
                         title: L("Cached position"),
-                        value: appState.health?.position.map(Self.tokenCount) ?? "—",
+                        value: appState.health?.position.map(Self.tokenCount) ?? lastRunHealth?.position.map(Self.tokenCount) ?? "—",
                         detail: L("Tokens already in the KV context"),
                         systemImage: "memorychip"
                     )
@@ -82,6 +87,20 @@ struct DashboardView: View {
                                 statisticRow(L("Prompt tokens"), value: stats.promptTokens.map(Self.tokenCount) ?? "—")
                                 statisticRow(L("Generated tokens"), value: stats.generatedTokens.map(Self.tokenCount) ?? "—")
                                 statisticRow(L("Active requests"), value: stats.activeRequests.map(String.init) ?? "—")
+                            } else if let snapshot = appState.lastRunStore.snapshot, let stats = snapshot.stats {
+                                statisticRow(L("Decode"), value: Self.rate(stats.tokensPerSecond))
+                                statisticRow(L("Prefill"), value: Self.rate(stats.prefillTokensPerSecond))
+                                statisticRow("TTFT", value: stats.ttftMs?.avgMs.map { String(format: "%.0f ms", $0) } ?? "—")
+                                statisticRow(L("Draft acceptance"), value: stats.speculationAcceptance.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
+                                statisticRow(L("Prompt tokens"), value: stats.promptTokens.map(Self.tokenCount) ?? "—")
+                                statisticRow(L("Generated tokens"), value: stats.generatedTokens.map(Self.tokenCount) ?? "—")
+                                statisticRow(L("Active requests"), value: stats.activeRequests.map(String.init) ?? "—")
+                                if let timestamp = lastRunTimestampText {
+                                    Text(String(format: L("Showing statistics from the last engine run at %@."), timestamp))
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(StudioTheme.secondaryText)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                             } else if appState.health == nil {
                                 Text(L("Start the engine to load runtime statistics."))
                                     .font(.system(size: 12))
@@ -128,8 +147,8 @@ struct DashboardView: View {
                                 )
                             }
                             VStack(alignment: .leading, spacing: 9) {
-                                profileRow(L("Engine"), value: EngineLocator.expandedPath(appState.configuration.enginePath))
-                                profileRow(L("Model"), value: appState.configuration.expandedModelPath)
+                                profileRow(L("Engine"), value: EngineLocator.abbreviatingHome(EngineLocator.expandedPath(appState.configuration.enginePath)))
+                                profileRow(L("Model"), value: EngineLocator.abbreviatingHome(appState.configuration.expandedModelPath))
                                 profileRow(L("Bind address"), value: "127.0.0.1:\(appState.configuration.port)")
                                 profileRow(L("Strict math"), value: appState.configuration.strictMath ? L("Enabled") : L("Disabled"))
                             }
@@ -174,6 +193,9 @@ struct DashboardView: View {
                             ProgressView()
                                 .controlSize(.small)
                         }
+                        if !appState.engineState.isActive, appState.lastRunStore.snapshot != nil {
+                            StudioTag(title: L("Last run"), systemImage: "clock.arrow.circlepath")
+                        }
                     }
                     Text(appState.configuration.displayModelName)
                         .font(.system(size: 12, design: .monospaced))
@@ -216,6 +238,62 @@ struct DashboardView: View {
             return message
         }
         return nil
+    }
+
+    @MainActor private static let lastRunFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter
+    }()
+
+    /// Snapshot captured during the previous engine run, surfaced only while
+    /// the live health payload is unavailable.
+    @MainActor private var lastRunSnapshot: LastRunSnapshot? {
+        appState.lastRunStore.snapshot
+    }
+
+    @MainActor private var lastRunHealth: HealthResponse? {
+        appState.health == nil ? lastRunSnapshot?.health : nil
+    }
+
+    @MainActor private var lastRunTimestampText: String? {
+        guard let capturedAt = lastRunSnapshot?.capturedAt else { return nil }
+        return Self.lastRunFormatter.string(from: capturedAt)
+    }
+
+    @MainActor private var apiStatusDetail: String {
+        if appState.health != nil {
+            return "127.0.0.1:\(appState.configuration.port)"
+        }
+        if lastRunHealth != nil, let timestamp = lastRunTimestampText {
+            return String(format: L("Last run at %@"), timestamp)
+        }
+        return L("Waiting for /health")
+    }
+
+    @MainActor private var loadedModelValue: String {
+        if let model = appState.health?.model {
+            return model
+        }
+        if let snapshot = lastRunSnapshot,
+           let model = snapshot.health?.model ?? snapshot.status?.model?.id {
+            return model
+        }
+        return appState.configuration.displayModelName
+    }
+
+    @MainActor private var loadedModelDetail: String {
+        if appState.health != nil {
+            return appState.health?.arch.map { L("Architecture") + ": \($0)" } ?? L("No health payload yet")
+        }
+        if let arch = lastRunHealth?.arch {
+            return L("Architecture") + ": \(arch)"
+        }
+        if lastRunHealth != nil {
+            return L("From the last engine run")
+        }
+        return L("No health payload yet")
     }
 
     private func notice(_ message: String, tint: Color, systemImage: String) -> some View {

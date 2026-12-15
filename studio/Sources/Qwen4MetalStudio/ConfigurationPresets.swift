@@ -365,6 +365,15 @@ enum EngineLocator {
         expandedURL(path).path
     }
 
+    /// Replaces the current user's home prefix with "~" for display, so the
+    /// user name never appears in the interface.
+    static func abbreviatingHome(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        if path == home { return "~" }
+        if path.hasPrefix(home + "/") { return "~" + path.dropFirst(home.count) }
+        return path
+    }
+
     static func expandedURL(_ path: String, homeDirectory: URL? = nil) -> URL {
         let trimmed = path.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return URL(fileURLWithPath: "") }

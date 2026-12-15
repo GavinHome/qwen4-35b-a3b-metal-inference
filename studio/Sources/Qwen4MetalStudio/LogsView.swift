@@ -70,7 +70,7 @@ struct LogsView: View {
 
                 Spacer()
 
-                Text("\(filtered.count) / \(appState.logStore.entries.count)")
+                Text(verbatim: "\(filtered.count) / \(appState.logStore.entries.count)")
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(StudioTheme.secondaryText)
             }
@@ -160,7 +160,7 @@ struct LogsView: View {
         do {
             let text = appState.logStore.exportText(query: query, level: level)
             try text.write(to: url, atomically: true, encoding: .utf8)
-            appState.logStore.append(line: "Exported logs to \(url.path).", source: "studio", level: .success)
+            appState.logStore.append(line: "Exported logs to \(EngineLocator.abbreviatingHome(url.path)).", source: "studio", level: .success)
         } catch {
             exportError = error.localizedDescription
         }

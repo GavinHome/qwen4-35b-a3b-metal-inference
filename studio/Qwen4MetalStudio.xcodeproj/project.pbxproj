@@ -10,6 +10,8 @@
 		B10000000000000000000002 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000002 /* AppState.swift */; };
 		B10000000000000000000012 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000012 /* AppSettings.swift */; };
 		B10000000000000000000013 /* StudioStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000013 /* StudioStrings.swift */; };
+		B10000000000000000000014 /* ModelLaunchProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* ModelLaunchProfile.swift */; };
+		B10000000000000000000015 /* LastRunSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000015 /* LastRunSnapshot.swift */; };
 		B10000000000000000000003 /* EngineSupervisor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000003 /* EngineSupervisor.swift */; };
 		B10000000000000000000004 /* EngineClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000004 /* EngineClient.swift */; };
 		B10000000000000000000005 /* ModelLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000005 /* ModelLibrary.swift */; };
@@ -32,6 +34,8 @@
 		A10000000000000000000002 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		A10000000000000000000012 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		A10000000000000000000013 /* StudioStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioStrings.swift; sourceTree = "<group>"; };
+		A10000000000000000000014 /* ModelLaunchProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelLaunchProfile.swift; sourceTree = "<group>"; };
+		A10000000000000000000015 /* LastRunSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LastRunSnapshot.swift; sourceTree = "<group>"; };
 		A10000000000000000000003 /* EngineSupervisor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineSupervisor.swift; sourceTree = "<group>"; };
 		A10000000000000000000004 /* EngineClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineClient.swift; sourceTree = "<group>"; };
 		A10000000000000000000005 /* ModelLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelLibrary.swift; sourceTree = "<group>"; };
@@ -84,6 +88,8 @@
 				A10000000000000000000002 /* AppState.swift */,
 				A10000000000000000000012 /* AppSettings.swift */,
 				A10000000000000000000013 /* StudioStrings.swift */,
+				A10000000000000000000014 /* ModelLaunchProfile.swift */,
+				A10000000000000000000015 /* LastRunSnapshot.swift */,
 				A10000000000000000000003 /* EngineSupervisor.swift */,
 				A10000000000000000000004 /* EngineClient.swift */,
 				A10000000000000000000005 /* ModelLibrary.swift */,
@@ -173,6 +179,8 @@
 				B10000000000000000000002 /* AppState.swift in Sources */,
 				B10000000000000000000012 /* AppSettings.swift in Sources */,
 				B10000000000000000000013 /* StudioStrings.swift in Sources */,
+				B10000000000000000000014 /* ModelLaunchProfile.swift in Sources */,
+				B10000000000000000000015 /* LastRunSnapshot.swift in Sources */,
 				B10000000000000000000003 /* EngineSupervisor.swift in Sources */,
 				B10000000000000000000004 /* EngineClient.swift in Sources */,
 				B10000000000000000000005 /* ModelLibrary.swift in Sources */,

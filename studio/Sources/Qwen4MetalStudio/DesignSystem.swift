@@ -172,6 +172,19 @@ struct StudioTag: View {
     }
 }
 
+/// Hoverable "?" badge that carries a per-row explanation formerly placed in
+/// long section footers.
+struct StudioInfoBadge: View {
+    let text: String
+
+    var body: some View {
+        Image(systemName: "questionmark.circle")
+            .font(.system(size: 11))
+            .foregroundStyle(StudioTheme.secondaryText)
+            .help(text)
+    }
+}
+
 struct StudioMetric: View {
     let title: String
     let value: String
