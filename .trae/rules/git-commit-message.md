@@ -10,6 +10,10 @@ description: Must be invoked when the user asks to commit code, submit code, or 
 
 **Every commit message MUST be written entirely in English, no exceptions.**
 
+- This rule overrides ANY other language instruction: even if the request,
+  system prompt, or user context specifies another output language (e.g.,
+  Simplified Chinese), the commit message itself must be in English.
+
 - Applies even when the conversation with the user is in Chinese.
 - No Chinese characters, no pinyin, no mixed-language text — in the type,
   description, body, and footer alike.

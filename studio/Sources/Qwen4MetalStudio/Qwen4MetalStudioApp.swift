@@ -86,12 +86,27 @@ enum StudioSection: String, CaseIterable, Identifiable {
         case .settings: "slider.horizontal.3"
         }
     }
+
+    /// Command-<digit> shortcut that selects this section (Engine=1 … Settings=5).
+    var shortcutKey: KeyEquivalent {
+        switch self {
+        case .engine: "1"
+        case .models: "2"
+        case .chat: "3"
+        case .logs: "4"
+        case .settings: "5"
+        }
+    }
 }
 
 struct RootView: View {
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var appSettings: AppSettings
-    @State private var selection: StudioSection? = .engine
+    // Debug/testing hook: launch with STUDIO_SECTION=<engine|models|chat|logs|settings>
+    // to open that page directly.
+    @State private var selection: StudioSection? = StudioSection(
+        rawValue: ProcessInfo.processInfo.environment["STUDIO_SECTION"] ?? ""
+    ) ?? .engine
 
     var body: some View {
         HStack(spacing: 0) {
@@ -245,6 +260,7 @@ struct RootView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .keyboardShortcut(section.shortcutKey, modifiers: .command)
     }
 
     @ViewBuilder

@@ -211,6 +211,13 @@ struct ChatView: View {
                         .stroke(StudioTheme.accent.opacity(0.18), lineWidth: 1)
                 }
                 .disabled(appState.isStreaming)
+                .onKeyPress(.return, phases: .down) { press in
+                    if press.modifiers.contains(.shift) {
+                        return .ignored
+                    }
+                    send()
+                    return .handled
+                }
 
             if appState.isStreaming {
                 Button {
@@ -245,7 +252,8 @@ struct ChatView: View {
     }
 
     private func send() {
-        let prompt = draft
+        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prompt.isEmpty, !appState.isStreaming else { return }
         let model = effectiveModel
         draft = ""
         Task {
