@@ -24,3 +24,8 @@ metal4_engine/build/
 *.o
 *.a
 *.dylib
+
+
+.build
+.venv
+.zcode

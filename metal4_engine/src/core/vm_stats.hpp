@@ -12,6 +12,12 @@
 
 namespace mi::vm {
 
+struct TaskVmSnapshot {
+    uint64_t phys_footprint_bytes = 0;   // task_vm_info.phys_footprint (dirty + compressed)
+    uint64_t resident_bytes = 0;         // task_vm_info.resident_size
+    uint64_t resident_peak_bytes = 0;    // task_vm_info.resident_size_peak
+};
+
 struct VmSnapshot {
     uint64_t phys_footprint_bytes = 0;   // task_vm_info.phys_footprint (dirty + compressed)
     uint64_t resident_bytes = 0;         // task_vm_info.resident_size
@@ -21,15 +27,22 @@ struct VmSnapshot {
     uint64_t iogpu_wired_limit_bytes = 0;// iogpu.wired_limit_mb * 1 MiB (0 if unset)
 };
 
-inline uint64_t query_phys_footprint_bytes() noexcept {
+inline TaskVmSnapshot capture_task_snapshot() noexcept {
+    TaskVmSnapshot out{};
 #if defined(__APPLE__)
     task_vm_info_data_t info{};
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&info), &count) == KERN_SUCCESS) {
-        return static_cast<uint64_t>(info.phys_footprint);
+        out.phys_footprint_bytes = static_cast<uint64_t>(info.phys_footprint);
+        out.resident_bytes = static_cast<uint64_t>(info.resident_size);
+        out.resident_peak_bytes = static_cast<uint64_t>(info.resident_size_peak);
     }
 #endif
-    return 0;
+    return out;
+}
+
+inline uint64_t query_phys_footprint_bytes() noexcept {
+    return capture_task_snapshot().phys_footprint_bytes;
 }
 
 inline uint64_t query_swap_used_bytes() noexcept {
@@ -75,10 +88,11 @@ inline VmSnapshot capture_snapshot() noexcept {
     }
 
     vm_size_t page_sz = 16384;
-    host_page_size(mach_host_self(), &page_sz);
+    mach_port_t host_port = mach_host_self();
+    host_page_size(host_port, &page_sz);
     vm_statistics64_data_t hinfo{};
     mach_msg_type_number_t hcount = HOST_VM_INFO64_COUNT;
-    if (host_statistics64(mach_host_self(), HOST_VM_INFO64,
+    if (host_statistics64(host_port, HOST_VM_INFO64,
                           reinterpret_cast<host_info64_t>(&hinfo), &hcount) == KERN_SUCCESS) {
         // On XNU, free_count already includes speculative_count, and inactive_count includes dirty
         // anonymous pages that require compression/swap to reclaim. Use free + file-backed external
@@ -92,6 +106,7 @@ inline VmSnapshot capture_snapshot() noexcept {
         }
         out.available_ram_bytes = avail_bytes;
     }
+    mach_port_deallocate(mach_task_self(), host_port);
 #endif
     return out;
 }

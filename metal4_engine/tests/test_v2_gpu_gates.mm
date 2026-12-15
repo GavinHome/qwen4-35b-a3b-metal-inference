@@ -20,6 +20,7 @@
 #include "mometal_abi.h"
 #include "mometal_fc.h"
 #include "radix_kv.hpp"
+#include "runtime.hpp"
 #include "sampler.hpp"
 #include "spec_engine.hpp"
 #include "vision.hpp"
@@ -913,6 +914,15 @@ void test_shared_blocks_and_vision_symlink_guard() {
     }
 }
 
+void test_gpu_allocated_snapshot() {
+    mi::RuntimeContext runtime;
+    const auto allocated = runtime.gpu_allocated_bytes();
+    check(allocated.has_value(), "gpu_allocated_snapshot_available");
+    if (allocated) {
+        check(*allocated > 0, "gpu_allocated_snapshot_positive");
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -926,6 +936,7 @@ int main(int argc, char** argv) {
         test_embedded_metallibs_and_tfc_ops();
         test_ane_share_sip_fallback();
         test_zero_swap_transient_alloc();
+        test_gpu_allocated_snapshot();
         test_shared_blocks_and_vision_symlink_guard();
     }
     std::printf("test_v2_gpu_gates: %d passed, %d failed\n", g_pass, g_fail);

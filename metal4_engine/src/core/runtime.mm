@@ -52,6 +52,12 @@ GpuDeviceSummary RuntimeContext::gpu_summary() const {
     return s;
 }
 
+std::optional<uint64_t> RuntimeContext::gpu_allocated_bytes() const {
+    id<MTLDevice> device = (id<MTLDevice>)impl_->ctx.device();
+    if (device == nil) return std::nullopt;
+    return static_cast<uint64_t>(device.currentAllocatedSize);
+}
+
 std::unique_ptr<Model> RuntimeContext::load_model(const ModelLoadConfig& cfg) {
     MetalContext& ctx = impl_->ctx;
     const std::string& dir = cfg.model_dir;

@@ -403,6 +403,48 @@ public:
     bool enabled() const { return !dir_.empty(); }
     uint64_t max_bytes() const { return max_bytes_; }
 
+    // Best-effort, read-only usage snapshot for status endpoints. Returns false while a writer holds
+    // the cache lock or the directory cannot be inspected; never creates, deletes, or renames files.
+    bool try_usage_bytes(uint64_t& out_bytes) const {
+        out_bytes = 0;
+        if (dir_.empty()) return true;
+        const int lock_fd = ::open((dir_ + "/.micache.lock").c_str(), O_RDONLY | O_CLOEXEC);
+        if (lock_fd < 0) return false;
+        if (::flock(lock_fd, LOCK_SH | LOCK_NB) != 0) {
+            ::close(lock_fd);
+            return false;
+        }
+        std::error_code ec;
+        std::filesystem::directory_iterator it(dir_, ec), end;
+        while (!ec && it != end) {
+            const std::filesystem::directory_entry& entry = *it;
+            std::error_code type_ec;
+            if (entry.is_symlink(type_ec)) {
+                it.increment(ec);
+                continue;
+            }
+            if (!entry.is_regular_file(type_ec)) {
+                if (type_ec) ec = type_ec;
+                else it.increment(ec);
+                continue;
+            }
+            const std::string name = entry.path().filename().string();
+            const bool micache = entry.path().extension() == ".micache";
+            const bool temp = name.find(".micache.") != std::string::npos &&
+                              (entry.path().extension() == ".tmp" ||
+                               name.find(".tmp.") != std::string::npos);
+            if (micache || temp) {
+                const uint64_t size = entry.file_size(ec);
+                if (ec) break;
+                out_bytes += size;
+            }
+            it.increment(ec);
+        }
+        ::flock(lock_fd, LOCK_UN);
+        ::close(lock_fd);
+        return !ec;
+    }
+
     // Restores the longest cached prefix, text or multimodal, that is shorter than prompt_ids. Returns its length or 0.
     int try_restore(Model& model, const std::vector<int>& prompt_ids, std::vector<int>& restored_tokens,
                     const std::vector<uint64_t>& req_image_hashes = {},

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -91,6 +92,8 @@ public:
     RuntimeContext& operator=(const RuntimeContext&) = delete;
 
     GpuDeviceSummary gpu_summary() const;
+    // Metal device currentAllocatedSize snapshot; nullopt when no Metal device is available.
+    std::optional<uint64_t> gpu_allocated_bytes() const;
     std::unique_ptr<Model> load_model(const ModelLoadConfig& cfg);
 
 private:

@@ -1,8 +1,10 @@
 #include "server.hpp"
 #include "api_schemas.hpp"
+#include "extra_routes.hpp"
 #include "http_codec.hpp"
 #include "json.hpp"
 #include "prefix_cache.hpp"
+#include "request_metrics.hpp"
 #include "sampler.hpp"
 
 #include <algorithm>
@@ -724,10 +726,12 @@ void handle_prewarm_request(ServerState& st, int fd, const std::string& body, bo
     PrewarmOutcome outcome;
     {
         std::unique_lock<std::mutex> infer_lk(st.infer_mtx);
+        InferenceActivityScope inference_activity(RequestMetricsCollector::instance());
         struct PrewarmGuards {
             ServerState& st;
             ~PrewarmGuards() {
                 st.model.set_prefill_cancel_check({});
+                st.kv_cache_bytes.store(st.model.info().kv_cache_bytes, std::memory_order_relaxed);
                 st.last_req_end_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(),
                                          std::memory_order_relaxed);
             }
@@ -781,6 +785,11 @@ bool handle_models(ServerState& st, int fd, const std::string& method, const std
     m["id"] = st.model_id;
     m["object"] = "model";
     m["owned_by"] = "mometal";
+    m["input_modalities"] = Json::Array{Json("text")};
+    Json::Object reasoning;
+    reasoning["thinks"] = nullptr;
+    m["reasoning"] = std::move(reasoning);
+    m["context_length"] = st.model.info().max_seq_len;
     Json::Array data;
     data.push_back(Json(std::move(m)));
     Json::Object resp;
@@ -1135,6 +1144,9 @@ bool GenerationRequest::parse(std::string& body) {
 // Prefill and decode under infer_mtx. Streams tokens as they are produced and leaves the final frames and the
 // non-streaming response in the *_out members.
 bool GenerationRequest::run_locked() {
+    RequestMetricsScope metrics_scope(RequestMetricsCollector::instance());
+    RequestMetricsSample& metrics_sample = metrics_scope.sample();
+
     // Count this request as waiting before taking infer_mtx, so a running /prewarm stops and releases the lock.
     struct UrgentWaitGuard {
         std::atomic<int>& counter;
@@ -1153,12 +1165,14 @@ bool GenerationRequest::run_locked() {
 
     // infer_mtx serializes all model, vision and state access across connections.
     std::unique_lock<std::mutex> infer_lk(st.infer_mtx);
+    metrics_scope.mark_active();
     urgent_guard.release();
     struct ReqEndGuard {
         ServerState& st;
         ~ReqEndGuard() {
             st.model.set_prefill_cancel_check({});
             st.model.set_max_spec_tokens(0);
+            st.kv_cache_bytes.store(st.model.info().kv_cache_bytes, std::memory_order_relaxed);
             st.last_req_end_ns.store(std::chrono::steady_clock::now().time_since_epoch().count(),
                                      std::memory_order_relaxed);
         }
@@ -1233,6 +1247,8 @@ bool GenerationRequest::run_locked() {
                 const size_t reused_images = pr.reused_images;
                 const double restore_ms = pr.restore_ms;
                 const char* restore_src = pr.src;
+                metrics_sample.prompt_tokens = prompt_ids.size();
+                metrics_sample.prefill_tokens = prompt_ids.size() - static_cast<size_t>(start_idx);
 
                 // Only the images at index >= reused_images need an EncodedImage.
                 std::vector<EncodedImage> new_images;
@@ -1527,6 +1543,13 @@ bool GenerationRequest::run_locked() {
                         }
                         auto t_first = std::chrono::steady_clock::now();
                         double ttft_ms = std::chrono::duration<double, std::milli>(t_first - t_req).count() + restore_ms + vis_ms;
+                        metrics_sample.has_prefill = true;
+                        metrics_sample.prefill_ms =
+                            std::chrono::duration<double, std::milli>(t_first - t_req).count();
+                        if (eff_max_tokens > 0) {
+                            metrics_sample.has_ttft = true;
+                            metrics_sample.ttft_ms = ttft_ms;
+                        }
 
                         const uint64_t rseq = st.req_seq.fetch_add(1, std::memory_order_relaxed) + 1;
                         std::string req_id = (is_anthropic ? "msg_" : "chatcmpl-") +
@@ -2134,6 +2157,15 @@ bool GenerationRequest::run_locked() {
                         auto t_dec1 = std::chrono::steady_clock::now();
                         double dec_s = std::chrono::duration<double>(t_dec1 - t_dec0).count();
                         double dec_tps = (gen_count > 1 && dec_s > 0.0) ? ((gen_count - 1) / dec_s) : 0.0;
+                        metrics_sample.generated_tokens = static_cast<uint64_t>(gen_count);
+                        metrics_sample.decode_tokens = gen_count > 0 ? static_cast<uint64_t>(gen_count - 1) : 0;
+                        if (gen_count > 1 && eff_max_tokens > 0) {
+                            metrics_sample.has_decode = true;
+                            metrics_sample.decode_ms = dec_s * 1000.0;
+                        }
+                        metrics_sample.speculation_drafted = static_cast<uint64_t>(mtp_dft);
+                        metrics_sample.speculation_accepted = static_cast<uint64_t>(mtp_acc);
+                        metrics_sample.pld_hits = static_cast<uint64_t>(pld_hits);
                         std::fprintf(stderr, "[req] prompt=%zu (cached=%d[%s], rest=%.1fms, vis=%.1fms, imgs=%zu) gen=%d tools=%zu ttft=%.1fms decode=%.1f tok/s",
                                      prompt_ids.size(), start_idx, restore_src, restore_ms, vis_ms, total_req_images,
                                      gen_count, emitted_tools.size(), ttft_ms, dec_tps);
@@ -2161,6 +2193,7 @@ bool GenerationRequest::run_locked() {
                             deferred_err_msg = "Server shutting down";
                         } else {
                             completed_ok = true;
+                            metrics_sample.succeeded = true;
                             prompt_len_out = prompt_ids.size();
                             start_idx_out = start_idx;
                             max_cache_created_pos_out = max_cache_created_pos;
@@ -2632,6 +2665,17 @@ void handle_connection(ServerState& st, int fd, bool allow_keep_alive = false,
             continue;
         }
 
+        if (route == "/v1/status" || route == "/v1/stats") {
+            const bool no_body = (body_st.content_len == 0 && !body_st.chunked);
+            const bool ka = can_keep_alive && no_body;
+            if (no_body && !body_st.initial_bytes.empty()) {
+                rx_carry = std::move(body_st.initial_bytes);
+            }
+            const bool ok = handle_extra_route(st, fd, method, route, cors, ka);
+            if (!finish_or_park_keepalive(ok, ka)) return;
+            continue;
+        }
+
         const bool is_count_tokens = (method == "POST" && route == "/v1/messages/count_tokens");
         const bool is_prewarm = (method == "POST" && (route == "/v1/messages/prewarm" || route == "/v1/prewarm"));
         const bool is_gen = (method == "POST" &&
@@ -2761,6 +2805,7 @@ void validate_cors_origin_config(const std::string& cors_origin) {
 } // namespace
 
 void run_http_server(Model& model, const Tokenizer& tok, const ServerConfig& cfg) {
+    RequestMetricsCollector::instance().mark_server_started();
     validate_cors_origin_config(cfg.cors_origin);
     if (cfg.port < 0 || cfg.port > 65535) {
         throw std::runtime_error("Invalid port: " + std::to_string(cfg.port));
@@ -3154,6 +3199,7 @@ void run_http_server(Model& model, const Tokenizer& tok, const ServerConfig& cfg
 void serve_single_http_connection(Model& model, const Tokenizer& tok, const ServerConfig& cfg,
                                   int client_fd, bool allow_keep_alive) {
     if (client_fd < 0) return;
+    RequestMetricsCollector::instance().mark_server_started();
     struct FdGuard {
         int fd = -1;
         ~FdGuard() { if (fd >= 0) close(fd); }

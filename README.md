@@ -79,6 +79,23 @@ Check detected hardware capabilities and Metal 4 NAX / Mixed-Q3 readiness at any
 python3 scripts/detect_mac.py
 ```
 
+### Native macOS control panel (`studio` branch)
+
+The `studio` branch adds **Qwen4 Metal Studio**, a native SwiftUI control panel in `studio/`. It manages the engine process, local models and drafts, launch profiles, live statistics, logs, and chat without embedding UI code in the C++ server.
+
+```bash
+cd studio
+swift build
+# or open studio/Qwen4MetalStudio.xcodeproj
+```
+
+The engine exposes two read-only endpoints for the panel:
+
+- `GET /v1/status`: model, context, KV snapshot, DFlash/MTP state, GPU allocation, process RSS/phys footprint, cache usage, and uptime. It never takes the inference lock; `kv_bytes_stale` indicates that a request is in flight.
+- `GET /v1/stats`: cumulative process-lifetime request/token counts, TTFT/prefill/decode timings, aggregate throughput, and speculative acceptance. There is no reset endpoint in v1.
+
+`TTFT` is the engine's first-token-ready time after request admission; it is not the client-observed first-byte time. `mapped_weight_bytes` is architecture-dependent and is not a complete process-memory total.
+
 ---
 
 ## Architecture & Efficiency Pareto

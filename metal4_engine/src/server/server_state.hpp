@@ -85,12 +85,14 @@ struct ServerState {
     std::atomic<size_t> inflight_body_bytes{0};
     std::atomic<int> urgent_requests{0};
     std::atomic<int> cached_position{0};
+    std::atomic<uint64_t> kv_cache_bytes{0};
     std::atomic<int64_t> last_req_end_ns{0};
     std::atomic<uint64_t> req_seq{0};
     uint64_t server_epoch = 0;
 
     ServerState(Model& m, const Tokenizer& t, const ServerConfig& c, std::string mid)
         : model(m), tok(t), cfg(c), model_id(std::move(mid)), disk_cache(c.cache_dir, c.cache_max_bytes) {
+        kv_cache_bytes.store(m.info().kv_cache_bytes, std::memory_order_relaxed);
         int64_t now_ns = std::chrono::steady_clock::now().time_since_epoch().count();
         last_req_end_ns.store(now_ns, std::memory_order_relaxed);
         server_epoch = static_cast<uint64_t>(now_ns) & 0xFFFFFu;

@@ -398,8 +398,12 @@ void test_kh_and_reversible_penalties() {
 
 void test_mach_vm_telemetry() {
     const auto snap = mi::vm::capture_snapshot();
+    const auto task = mi::vm::capture_task_snapshot();
     check(snap.phys_footprint_bytes > 0 && snap.total_ram_bytes >= (4ull << 30),
           "mach_vm_telemetry_valid");
+    check(task.resident_bytes > 0 && task.phys_footprint_bytes > 0 &&
+          task.resident_peak_bytes >= task.resident_bytes,
+          "mach_task_snapshot_rss_footprint_peak_distinct");
     std::printf("  VM telemetry: phys_footprint=%.2f MiB, avail=%.2f GiB, total=%.1f GiB, swap=%.2f MiB\n",
                 static_cast<double>(snap.phys_footprint_bytes) / (1024.0 * 1024.0),
                 static_cast<double>(snap.available_ram_bytes) / (1024.0 * 1024.0 * 1024.0),

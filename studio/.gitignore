@@ -1,0 +1,9 @@
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+
+# Keep the native app project even when a global ignore excludes *.xcodeproj.
+!Qwen4MetalStudio.xcodeproj/
+!Qwen4MetalStudio.xcodeproj/**

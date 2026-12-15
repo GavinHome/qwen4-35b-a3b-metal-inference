@@ -1,9 +1,12 @@
 #pragma once
 
 #include "model.hpp"
+#include "runtime.hpp"
 #include "tokenizer.hpp"
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <string>
 
 namespace mi {
@@ -22,6 +25,9 @@ struct ServerConfig {
     std::string api_key;
     // Default reasoning effort for OpenAI requests that omit reasoning_effort / enable_thinking (default: "none").
     std::string default_effort = "none";
+    // Optional immutable GPU summary and a cheap live currentAllocatedSize snapshot for /v1/status.
+    std::optional<GpuDeviceSummary> gpu_summary;
+    std::function<std::optional<uint64_t>()> gpu_allocated_bytes;
 };
 
 void run_http_server(Model& model, const Tokenizer& tok, const ServerConfig& cfg);

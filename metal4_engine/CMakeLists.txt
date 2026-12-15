@@ -58,6 +58,10 @@ add_library(mometal_host STATIC
     src/text/tokenizer.cpp
     src/text/chat_templates.cpp
     src/server/server.cpp
+    src/server/status_api.cpp
+    src/server/stats_api.cpp
+    src/server/request_metrics.cpp
+    src/server/extra_routes.cpp
 )
 
 add_library(mometal_runtime STATIC
@@ -397,6 +401,13 @@ if(BUILD_TESTING)
     mometal_target_defaults(test_v2_invariants)
     target_compile_options(test_v2_invariants PRIVATE -Werror)
     add_test(NAME test_v2_invariants COMMAND test_v2_invariants)
+
+    # Read-only server APIs and process-lifetime request metrics (no model weights or GPU).
+    add_executable(test_server_api tests/test_server_api.cpp)
+    target_link_libraries(test_server_api PRIVATE mometal_host)
+    mometal_target_defaults(test_server_api)
+    target_compile_options(test_server_api PRIVATE -Werror)
+    add_test(NAME test_server_api COMMAND test_server_api)
 
     # Phase 0 v2 GPU & hardware gates: archive stress, AGX occupancy, SIP fallback, zero-swap guard.
     add_executable(test_v2_gpu_gates tests/test_v2_gpu_gates.mm)

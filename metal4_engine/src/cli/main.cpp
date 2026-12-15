@@ -407,6 +407,10 @@ int Cli::serve() {
     srv_cfg.cors_origin = cors_origin;
     srv_cfg.api_key = api_key;
     srv_cfg.default_effort = effort;
+    srv_cfg.gpu_summary = rt_ctx->gpu_summary();
+    srv_cfg.gpu_allocated_bytes = [ctx = rt_ctx.get()]() -> std::optional<uint64_t> {
+        return ctx ? ctx->gpu_allocated_bytes() : std::nullopt;
+    };
     run_http_server(*model, tok, srv_cfg);
     return 0;
 }
