@@ -15,7 +15,7 @@ struct ChatView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 22) {
             StudioPageHeader(
                 eyebrow: "OpenAI compatible",
                 title: "Chat",

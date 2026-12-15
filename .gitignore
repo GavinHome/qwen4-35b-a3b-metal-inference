@@ -29,3 +29,5 @@ metal4_engine/build/
 .build
 .venv
 .zcode
+.screenshots
+.trae

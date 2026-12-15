@@ -14,7 +14,7 @@ struct LogsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(alignment: .leading, spacing: 22) {
             StudioPageHeader(
                 eyebrow: "Runtime output",
                 title: "Logs",

@@ -82,28 +82,24 @@ struct RootView: View {
     @State private var selection: StudioSection? = .engine
 
     var body: some View {
-        NavigationSplitView {
+        HStack(spacing: 0) {
             sidebar
-                .navigationSplitViewColumnWidth(min: 230, ideal: 252, max: 290)
-        } detail: {
+                .frame(width: 252)
+
+            Rectangle()
+                .fill(StudioTheme.border)
+                .frame(width: 1)
+                .ignoresSafeArea(edges: .vertical)
+
             ZStack {
                 StudioCanvas()
                 detail
                     .padding(28)
             }
-            .navigationTitle(selection?.title ?? "Qwen4 Metal Studio")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        Task { await appState.refresh() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(appState.isRefreshing)
-                }
-            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .preferredColorScheme(.dark)
+        .navigationTitle(selection?.title ?? "Qwen4 Metal Studio")
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             appState.shutdown()
         }
@@ -143,29 +139,24 @@ struct RootView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 22)
-            .padding(.bottom, 24)
+            .padding(.bottom, 18)
 
-            List(selection: $selection) {
-                Section("Workspace") {
-                    ForEach(StudioSection.allCases) { section in
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(section.title)
-                                Text(section.subtitle)
-                                    .font(.caption2)
-                                    .foregroundStyle(StudioTheme.secondaryText)
-                            }
-                        } icon: {
-                            Image(systemName: section.systemImage)
-                                .foregroundStyle(selection == section ? StudioTheme.accent : StudioTheme.secondaryText)
-                        }
-                        .tag(section)
-                        .listRowBackground(selection == section ? StudioTheme.accent.opacity(0.10) : Color.clear)
-                    }
+            Text("Workspace")
+                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(StudioTheme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.bottom, 8)
+
+            VStack(spacing: 2) {
+                ForEach(StudioSection.allCases) { section in
+                    sidebarRow(section)
                 }
             }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
+            .padding(.horizontal, 16)
+
+            Spacer(minLength: 12)
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 9) {
@@ -207,7 +198,40 @@ struct RootView: View {
             }
             .padding(14)
         }
-        .background(StudioTheme.canvas.opacity(0.92))
+        .background(StudioTheme.canvas.ignoresSafeArea())
+    }
+
+    private func sidebarRow(_ section: StudioSection) -> some View {
+        let isSelected = selection == section
+        return Button {
+            selection = section
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: section.systemImage)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(isSelected ? StudioTheme.accent : StudioTheme.secondaryText)
+                    .frame(width: 20)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(section.title)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(StudioTheme.primaryText)
+                    Text(section.subtitle)
+                        .font(.system(size: 10))
+                        .foregroundStyle(StudioTheme.secondaryText)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(
+                isSelected ? StudioTheme.accent.opacity(0.10) : Color.clear,
+                in: RoundedRectangle(cornerRadius: 9, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
