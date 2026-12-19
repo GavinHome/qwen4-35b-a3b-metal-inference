@@ -117,7 +117,6 @@ enum StudioStrings {
 
         // Models
         "Local library": "本地模型库",
-        "Scan ~/models for Qwen4 checkpoints, DFlash 2 drafts, and MTP adapters.": "扫描 ~/models 中的 Qwen4 检查点、DFlash 2 草稿模型与 MTP 适配器。",
         "Download": "下载",
         "Rescan": "重新扫描",
         "%lld discovered": "已发现 %lld 个",
@@ -125,7 +124,6 @@ enum StudioStrings {
         "Scanning local models": "正在扫描本地模型",
         "Reading config.json files and validating safetensors shards.": "正在读取 config.json 并校验 safetensors 分片。",
         "No models found": "未找到模型",
-        "Download a Qwen4 checkpoint or DFlash 2 draft into ~/models, then rescan.": "请先将 Qwen4 检查点或 DFlash 2 草稿下载到 ~/models，然后重新扫描。",
         "Choose Folder in Finder": "在 Finder 中选择文件夹",
         "Permanently delete local model files?": "确定永久删除本地模型文件？",
         "Delete %@": "删除 %@",
@@ -221,6 +219,8 @@ enum StudioStrings {
         "General": "通用",
         "Appearance": "外观",
         "Models folder": "模型文件夹",
+        "No model selected": "未选择模型",
+        "The selected model is not in the Models folder; selection cleared.": "所选模型不在当前模型文件夹中，已清除选择。",
         "Scanned for local models; new downloads are saved here.": "在此扫描本地模型，新下载的模型也保存到这里。",
         "Change…": "更改…",
         "Choose a Models Folder": "选择模型文件夹",
@@ -306,7 +306,7 @@ enum StudioStrings {
         "Models on This Mac": "本机上的模型",
         "%lld available": "%lld 个可用",
         "No models on this Mac": "本机还没有模型",
-        "Download a Qwen4 checkpoint into ~/models, or pick one of the suggestions below.": "将 Qwen4 检查点下载到 ~/models，或选择下方的推荐模型。",
+        "Download a Qwen4 checkpoint into %@, or pick one of the suggestions below.": "将 Qwen4 检查点下载到 %@，或选择下方的推荐模型。",
         "Available to Download": "可下载的模型",
         "Download Another Model…": "下载其他模型…",
         "Open in Finder…": "在 Finder 中打开…",

@@ -122,7 +122,7 @@ final class ModelLibrary: ObservableObject {
     /// `modelsDirectory` forces a folder (used by tests); otherwise the
     /// folder saved in Settings is used, falling back to `~/models` as the
     /// engine README prescribes.
-    init(modelsDirectory: URL? = nil, defaults: UserDefaults? = UserDefaults(suiteName: "com.qwen4metal.studio")) {
+    init(modelsDirectory: URL? = nil, defaults: UserDefaults? = .standard) {
         self.defaults = modelsDirectory == nil ? defaults : nil
         let saved = defaults?.string(forKey: Self.folderKey).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
         self.modelsDirectory = Self.normalized(modelsDirectory ?? saved ?? ModelLibrary.defaultDirectory)
@@ -130,7 +130,7 @@ final class ModelLibrary: ObservableObject {
 
     static let folderKey = "app.modelsFolder"
 
-    static var defaultDirectory: URL {
+    nonisolated static var defaultDirectory: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("models", isDirectory: true)
     }
 
@@ -141,8 +141,9 @@ final class ModelLibrary: ObservableObject {
     /// Points the library at another folder, remembers it and rescans.
     func setModelsDirectory(_ url: URL) async {
         let normalized = Self.normalized(url)
-        guard normalized != modelsDirectory || defaults?.string(forKey: Self.folderKey) == nil else { return }
         modelsDirectory = normalized
+        // Always write, even for the same folder: the choice must be on disk
+        // before the next launch, whatever this instance read at startup.
         defaults?.set(normalized.path, forKey: Self.folderKey)
         models = []
         await scan()
@@ -440,7 +441,7 @@ enum ModelDeletionError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .outsideModelsDirectory: "Only model folders directly inside ~/models can be deleted."
+        case .outsideModelsDirectory: "Only model folders directly inside the Models folder can be deleted."
         case .notAModelDirectory: "The selected item is not a regular model directory."
         }
     }

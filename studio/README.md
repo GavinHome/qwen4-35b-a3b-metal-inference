@@ -82,7 +82,7 @@ python3 -m pip install --user -U 'huggingface_hub[cli]' modelscope
 
 In **Models**, choose **Download**, select **Hugging Face** or **ModelScope**, and enter:
 
-- A repository ID in `namespace/name` form, such as `Qwen/Qwen4-35B-A3B-4bit`.
+- A repository ID in `namespace/name` form, such as `mlx-community/Qwen4-35B-A3B-4bit`.
 - A single local folder name. The target must be a direct child of the resolved models directory; nested paths and traversal are rejected.
 - The intended kind: Main model, Draft, or MTP.
 - An optional Hugging Face token. It is passed only through the child process's `HF_TOKEN` environment variable and is never persisted or logged.

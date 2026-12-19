@@ -486,6 +486,8 @@ private struct ModelsSection: View {
             fromByteCount: Int64(clamping: visibleModels.reduce(UInt64(0)) { $0 + $1.weightBytes }),
             countStyle: .file
         )
+        // "0 available · Zero KB" reads like an error; show the count alone.
+        guard count > 0 else { return String(format: L("%lld available"), 0) }
         return String(format: L("%lld available"), count) + " · " + total
     }
 
@@ -494,7 +496,10 @@ private struct ModelsSection: View {
             Text(L("No models on this Mac"))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(StudioTheme.text)
-            Text(L("Download a Qwen4 checkpoint into ~/models, or pick one of the suggestions below."))
+            Text(String(
+                format: L("Download a Qwen4 checkpoint into %@, or pick one of the suggestions below."),
+                EngineLocator.abbreviatingHome(library.modelsDirectory.path)
+            ))
                 .font(.system(size: 11))
                 .foregroundStyle(StudioTheme.textSecondary)
                 .multilineTextAlignment(.center)
@@ -686,7 +691,7 @@ private struct ModelsSection: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Circle()
-                    .fill(StudioTheme.orange)
+                    .fill(StudioTheme.blue)
                     .frame(width: 7, height: 7)
                 Text(downloadManager.statusMessage)
                     .font(.system(size: 12, weight: .medium))
@@ -697,7 +702,7 @@ private struct ModelsSection: View {
                 if let progress = downloadManager.progress {
                     Text(verbatim: "\(Int((progress * 100).rounded()))%")
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(StudioTheme.orange)
+                        .foregroundStyle(StudioTheme.blue)
                 }
                 Button(L("Cancel")) {
                     Task { await downloadManager.cancel() }
@@ -705,15 +710,28 @@ private struct ModelsSection: View {
                 .buttonStyle(.bordered)
                 .controlSize(.small)
             }
-            ProgressView(value: downloadManager.progress ?? 0)
-                .progressViewStyle(.linear)
-                .tint(StudioTheme.orange)
+            // Same bar as the engine launch card so both read as "working".
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(StudioTheme.blue.opacity(0.18))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [StudioTheme.blue, StudioTheme.purple],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: proxy.size.width * (downloadManager.progress ?? 0))
+                }
+            }
+            .frame(height: 6)
         }
         .padding(12)
         .background(StudioTheme.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(StudioTheme.orange.opacity(0.30), lineWidth: 1)
+                .stroke(StudioTheme.blue.opacity(0.30), lineWidth: 1)
         }
     }
 }
@@ -730,27 +748,22 @@ private struct SuggestedDownload: Identifiable {
 
 extension ModelsSection {
     /// Curated starting points shown only when the local library is empty.
+    /// The sources the engine README prescribes. Repository ids must match
+    /// real Hugging Face repos, otherwise Download fails for every new user.
     static let suggestedDownloads: [SuggestedDownload] = [
         SuggestedDownload(
-            repositoryID: "Qwen/Qwen4-35B-A3B-4bit",
+            repositoryID: "mlx-community/Qwen4-35B-A3B-4bit",
             folderName: "Qwen4-35B-A3B-4bit",
             kind: .main,
             title: "Qwen4-35B-A3B (4-bit)",
-            subtitle: "Main model · MXFP4 · ~20 GB"
+            subtitle: "Main model · 4-bit affine g64 · ~18 GB"
         ),
         SuggestedDownload(
-            repositoryID: "Qwen/Qwen4-35B-A3B-8bit",
-            folderName: "Qwen4-35B-A3B-8bit",
-            kind: .main,
-            title: "Qwen4-35B-A3B (8-bit)",
-            subtitle: "Main model · 8-bit · ~37 GB"
-        ),
-        SuggestedDownload(
-            repositoryID: "Qwen/Qwen4-DFlash2-Draft",
-            folderName: "Qwen4-DFlash2-Draft",
+            repositoryID: "RadixArk/Qwen4-35B-A3B-Dflash2",
+            folderName: "Qwen4-35B-A3B-Dflash2",
             kind: .draft,
-            title: "Qwen4 DFlash 2 Draft",
-            subtitle: "5-layer drafter · block=8 · ~2 GB"
+            title: "Qwen4-35B-A3B DFlash 2 Draft",
+            subtitle: "5-layer drafter · block=8 · ~790 MB"
         ),
     ]
 }
@@ -1283,7 +1296,7 @@ private struct BottomControlBar: View {
             .frame(width: 24, height: 24)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(appState.configuration.displayModelName)
+                Text(appState.configuration.displayModelName.isEmpty ? L("No model selected") : appState.configuration.displayModelName)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(StudioTheme.text)
                     .lineLimit(1)

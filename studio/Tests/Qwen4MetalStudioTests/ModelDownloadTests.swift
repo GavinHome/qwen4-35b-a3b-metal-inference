@@ -226,6 +226,41 @@ final class ModelDownloadTests: XCTestCase {
     }
 
     @MainActor
+    func testReportedProgressIsAFraction() async throws {
+        // "42%" from the CLI must surface as 0.42, never 42 (shown as 4200%).
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = """
+        #!/bin/sh
+        printf '42.00%%\\r'
+        /bin/sleep 1
+        exit 1
+        """
+        _ = try makeExecutable(named: "hf", in: root, contents: script)
+
+        let library = ModelLibrary(modelsDirectory: root)
+        let manager = ModelDownloadManager(
+            modelLibrary: library,
+            logStore: LogStore(),
+            environment: ["PATH": root.path]
+        )
+        try manager.start(ModelDownloadRequest(
+            source: .huggingFace,
+            repositoryID: "Qwen/Test-Qwen4",
+            folderName: "Test Qwen4",
+            kind: .main,
+            hfToken: ""
+        ))
+
+        let deadline = Date().addingTimeInterval(3)
+        while (manager.progress ?? 0) == 0, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(manager.progress ?? -1, 0.42, accuracy: 0.005)
+        await manager.cancel()
+    }
+
+    @MainActor
     func testManagerCancellationStopsWithoutScanning() async throws {
         let root = try makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -273,5 +308,58 @@ final class ModelDownloadTests: XCTestCase {
         try Data(contents.utf8).write(to: url)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         return url
+    }
+}
+
+final class DownloadCLIRunnableTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("cli-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    private func write(_ name: String, script: String) throws -> URL {
+        let url = root.appendingPathComponent(name)
+        try script.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url
+    }
+
+    func testScriptWhoseInterpreterIsMissingIsSkipped() throws {
+        let broken = try write("hf-a", script: "#!/nonexistent/python\nprint('hi')\n")
+        XCTAssertFalse(ModelDownloadCLILocator.isRunnable(at: broken, fileManager: .default))
+    }
+
+    func testScriptWithALiveInterpreterAndEnvShebangAreAccepted() throws {
+        let live = try write("hf-b", script: "#!/bin/sh\necho hi\n")
+        let env = try write("hf-c", script: "#!/usr/bin/env python3\nprint('hi')\n")
+        XCTAssertTrue(ModelDownloadCLILocator.isRunnable(at: live, fileManager: .default))
+        XCTAssertTrue(ModelDownloadCLILocator.isRunnable(at: env, fileManager: .default))
+    }
+
+    func testLocatorPrefersTheWorkingInstallOverABrokenOne() throws {
+        let home = root.appendingPathComponent("home", isDirectory: true)
+        let brokenDirectory = home.appendingPathComponent(".local/bin", isDirectory: true)
+        let workingDirectory = home.appendingPathComponent("miniforge3/bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: brokenDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: workingDirectory, withIntermediateDirectories: true)
+        try "#!/nonexistent/python\n".write(to: brokenDirectory.appendingPathComponent("hf"), atomically: true, encoding: .utf8)
+        try "#!/bin/sh\necho hi\n".write(to: workingDirectory.appendingPathComponent("hf"), atomically: true, encoding: .utf8)
+        for directory in [brokenDirectory, workingDirectory] {
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.appendingPathComponent("hf").path)
+        }
+
+        let located = try ModelDownloadCLILocator.locate(
+            source: .huggingFace,
+            environment: ["PATH": "/usr/bin:/bin"],
+            fileManager: .default,
+            homeDirectory: home
+        )
+        XCTAssertEqual(located, workingDirectory.appendingPathComponent("hf"))
     }
 }

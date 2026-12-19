@@ -189,6 +189,26 @@ enum ModelDownloadValidator {
 }
 
 enum ModelDownloadCLILocator {
+    /// A CLI can exist and still fail to launch: pip and uv write a `#!` line
+    /// that names the Python it was installed with, and that interpreter goes
+    /// away when the environment is removed. Skip such entries so a working
+    /// install further down the list is used instead.
+    static func isRunnable(at url: URL, fileManager: FileManager) -> Bool {
+        guard fileManager.isExecutableFile(atPath: url.path) else { return false }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 512),
+              let firstLine = String(decoding: head, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).first,
+              firstLine.hasPrefix("#!") else {
+            return true
+        }
+        let interpreter = firstLine.dropFirst(2)
+            .split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? ""
+        // `/usr/bin/env python` resolves the interpreter at run time.
+        guard interpreter.hasPrefix("/") else { return true }
+        return fileManager.isExecutableFile(atPath: interpreter)
+    }
+
     static func locate(
         source: ModelDownloadSource,
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -223,9 +243,13 @@ enum ModelDownloadCLILocator {
             candidates.append(homeDirectory.appendingPathComponent("bin/\(source.executableName)"))
             candidates.append(URL(fileURLWithPath: "/opt/homebrew/bin/\(source.executableName)"))
             candidates.append(URL(fileURLWithPath: "/usr/local/bin/\(source.executableName)"))
+            // Conda-style installs put the CLI in the environment's bin.
+            for environmentName in ["miniforge3", "miniforge", "anaconda3", "miniconda3", "miniconda", "mambaforge"] {
+                candidates.append(homeDirectory.appendingPathComponent("\(environmentName)/bin/\(source.executableName)"))
+            }
         }
 
-        for candidate in candidates where fileManager.isExecutableFile(atPath: candidate.path) {
+        for candidate in candidates where Self.isRunnable(at: candidate, fileManager: fileManager) {
             return candidate
         }
         throw ModelDownloadError.cliNotFound(source)
@@ -437,7 +461,8 @@ final class ModelDownloadManager: ObservableObject {
             pipe.fileHandleForReading.readabilityHandler = nil
             try? pipe.fileHandleForReading.close()
             try? pipe.fileHandleForWriting.close()
-            let message = "The \(request.source.title) download could not start: \(error.localizedDescription)"
+            var message = "The \(request.source.title) download could not start: \(error.localizedDescription)"
+            message += " (\(request.source.executableName): \(EngineLocator.abbreviatingHome(command.executableURL.path)))"
             state = .failed(message)
             statusMessage = message
             logStore.append(line: message, source: Self.logSource, level: .error)
@@ -497,8 +522,9 @@ final class ModelDownloadManager: ObservableObject {
 
     private func ingest(_ data: Data) {
         guard !data.isEmpty, process != nil else { return }
-        if let progress = progressParser.consume(String(decoding: data, as: UTF8.self)) {
-            self.progress = progress
+        // The parser reports a percentage (0-100); `progress` is a fraction.
+        if let percent = progressParser.consume(String(decoding: data, as: UTF8.self)) {
+            self.progress = min(max(percent / 100, 0), 1)
         }
 
         // tqdm uses carriage returns for in-place updates. LogStore is line-oriented,

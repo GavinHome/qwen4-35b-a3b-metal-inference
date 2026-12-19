@@ -196,3 +196,10 @@ final class ModelsFolderSettingTests: XCTestCase {
         XCTAssertEqual(ModelLibrary(defaults: defaults).modelsDirectory, folder.resolvingSymlinksInPath())
     }
 }
+
+@MainActor
+final class MissingModelSelectionTests: XCTestCase {
+    func testEmptyModelPathHasNoDisplayName() {
+        XCTAssertEqual(EngineConfiguration(modelPath: "", modelName: "").displayModelName, "")
+    }
+}

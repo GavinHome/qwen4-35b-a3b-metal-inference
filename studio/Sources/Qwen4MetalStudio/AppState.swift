@@ -79,6 +79,11 @@ final class AppState: ObservableObject {
             source: "studio",
             level: .debug
         )
+        logStore.append(
+            line: "Models folder: \(EngineLocator.abbreviatingHome(modelLibrary.modelsDirectory.path)).",
+            source: "studio",
+            level: .debug
+        )
 
         observeDependencies()
         startMonitoring()
@@ -145,6 +150,7 @@ final class AppState: ObservableObject {
             publisher.sink { [weak self] _ in
                 Task { @MainActor [weak self] in
                     self?.objectWillChange.send()
+                    self?.clearSelectionIfModelIsMissing()
                 }
             }
         }) {
@@ -306,6 +312,25 @@ final class AppState: ObservableObject {
             line: "Models folder set to \(EngineLocator.abbreviatingHome(modelLibrary.modelsDirectory.path)).",
             source: "studio",
             level: .success
+        )
+        clearSelectionIfModelIsMissing()
+    }
+
+    /// After the Models folder changes (or a scan completes) the configured
+    /// model may no longer be on disk. Then nothing is selected: the page
+    /// shows an empty model rather than a name that cannot be started.
+    func clearSelectionIfModelIsMissing() {
+        guard modelLibrary.lastScanDate != nil, !modelLibrary.isScanning, modelLibrary.scanError == nil else { return }
+        let configured = EngineLocator.expandedURL(configuration.modelPath)
+        guard !configuration.modelPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let wanted = configured.resolvingSymlinksInPath().standardizedFileURL
+        guard !modelLibrary.models.contains(where: { $0.id.standardizedFileURL == wanted }) else { return }
+        updateConfiguration { $0.modelPath = ""; $0.modelName = "" }
+        lastSelectedModelName = nil
+        logStore.append(
+            line: "The selected model is not in the Models folder; selection cleared.",
+            source: "studio",
+            level: .warning
         )
     }
 

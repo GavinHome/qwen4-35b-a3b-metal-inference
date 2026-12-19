@@ -76,7 +76,10 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
 
     init(
         enginePath: String = EngineLocator.defaultEnginePath(),
-        modelPath: String = "~/models/Qwen4-35B-A3B-4bit",
+        // Follows the default Models folder rather than a typed-in path.
+        modelPath: String = EngineLocator.abbreviatingHome(
+            ModelLibrary.defaultDirectory.appendingPathComponent("Qwen4-35B-A3B-4bit").path
+        ),
         maxSequenceLength: Int = EngineConfiguration.autoContextLength,
         kvBits: Int = 8,
         dflashMode: SpeculationMode = .auto,
@@ -220,6 +223,7 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
         if !modelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return modelName
         }
+        guard !modelPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
         return EngineLocator.expandedURL(modelPath).lastPathComponent
     }
 
