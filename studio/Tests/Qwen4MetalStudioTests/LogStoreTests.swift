@@ -80,3 +80,39 @@ final class SSEDecoderTests: XCTestCase {
         XCTAssertNil(decoder.finish())
     }
 }
+
+@MainActor
+final class LogRedactionTests: XCTestCase {
+    private let home = "/Users/someone"
+
+    func testHomePathInsideALineIsReplaced() {
+        let line = "[qwen4] ANE prefill from /Users/someone/.cache/mometal/ane/packs loaded"
+        XCTAssertEqual(
+            LogStore.redactingHome(line, home: home),
+            "[qwen4] ANE prefill from ~/.cache/mometal/ane/packs loaded"
+        )
+    }
+
+    func testEveryOccurrenceIsReplaced() {
+        XCTAssertEqual(
+            LogStore.redactingHome("/Users/someone/a -> /Users/someone/b", home: home),
+            "~/a -> ~/b"
+        )
+    }
+
+    func testLinesWithoutTheHomePathAreUntouched() {
+        let line = "[mometal] Model: qwen4 | /Volumes/SSD/models/Qwen4"
+        XCTAssertEqual(LogStore.redactingHome(line, home: home), line)
+    }
+
+    func testEngineOutputIsRedactedThroughAppend() {
+        // `append` always uses the real home directory of the test process.
+        let realHome = FileManager.default.homeDirectoryForCurrentUser.path
+        let store = LogStore()
+        store.append(line: "loaded \(realHome)/models/x", source: "engine")
+        store.append(Data("from \(realHome)/.cache/y\n".utf8), source: "engine")
+        store.flush()
+        let messages = store.entries.map(\.message)
+        XCTAssertEqual(messages, ["loaded ~/models/x", "from ~/.cache/y"])
+    }
+}

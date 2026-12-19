@@ -111,7 +111,7 @@ final class LogStore: ObservableObject {
     }
 
     func append(line: String, source: String, level: LogEntry.Level? = nil) {
-        let parsed = LogParser.parse(line: line, source: source)
+        let parsed = LogParser.parse(line: Self.redactingHome(line), source: source)
         let entry = LogEntry(
             id: nextID,
             timestamp: parsed.timestamp,
@@ -161,6 +161,16 @@ final class LogStore: ObservableObject {
         guard !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         append(line: line, source: source)
     }
+
+    /// The user's home directory contains their account name, which should
+    /// not end up in logs (they can be exported and shared). Any occurrence
+    /// of the path, not just a leading one, is replaced with `~`.
+    static func redactingHome(_ text: String, home: String = LogStore.homePath) -> String {
+        guard !home.isEmpty, text.contains(home) else { return text }
+        return text.replacingOccurrences(of: home, with: "~")
+    }
+
+    private static let homePath = FileManager.default.homeDirectoryForCurrentUser.path
 
     private func trimIfNeeded() {
         guard entries.count > capacity else { return }
