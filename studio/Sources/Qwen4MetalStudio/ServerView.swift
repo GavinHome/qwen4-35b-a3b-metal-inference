@@ -740,7 +740,7 @@ private struct EngineOptionsSection: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(minWidth: 150, alignment: .trailing)
+                    .frame(minWidth: 200, alignment: .trailing)
                 }
 
                 divider
@@ -752,7 +752,7 @@ private struct EngineOptionsSection: View {
                         Text("4-bit").tag(4)
                     }
                     .labelsHidden()
-                    .frame(minWidth: 150, alignment: .trailing)
+                    .frame(minWidth: 200, alignment: .trailing)
                 }
 
                 divider
@@ -774,7 +774,7 @@ private struct EngineOptionsSection: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(minWidth: 150, alignment: .trailing)
+                    .frame(minWidth: 200, alignment: .trailing)
                 }
 
                 divider
@@ -797,9 +797,9 @@ private struct EngineOptionsSection: View {
                     }
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
-                    // Fixed width: text fields stretch to any proposed width,
-                    // which would break the right-hand control column.
-                    .frame(width: 140, alignment: .trailing)
+                    // Text fields stretch to any proposed width; a fixed
+                    // width keeps the control column visually even.
+                    .frame(width: 200, alignment: .trailing)
                 }
 
                 divider
@@ -865,7 +865,7 @@ private struct EngineOptionsSection: View {
                 }
             }
             .labelsHidden()
-            .frame(minWidth: 150, alignment: .trailing)
+            .frame(minWidth: 200, alignment: .trailing)
         }
 
         divider
@@ -876,7 +876,7 @@ private struct EngineOptionsSection: View {
                 }
             }
             .labelsHidden()
-            .frame(minWidth: 150, alignment: .trailing)
+            .frame(minWidth: 200, alignment: .trailing)
         }
 
         divider
@@ -895,7 +895,7 @@ private struct EngineOptionsSection: View {
             }
             .textFieldStyle(.roundedBorder)
             .font(.system(size: 11, design: .monospaced))
-            .frame(width: 210)
+            .frame(width: 200, alignment: .trailing)
         }
 
         divider
