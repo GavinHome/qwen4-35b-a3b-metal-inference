@@ -72,7 +72,7 @@ struct ModelDownloadSheet: View {
                     }
 
                     Section {
-                        Text(L("Hugging Face uses `hf download`; ModelScope uses `modelscope download`. Studio searches PATH, explicit CLI path environment variables, ~/.local/bin, ~/bin, and Homebrew locations."))
+                        Text(L("Hugging Face uses `hf download`; ModelScope uses `modelscope download`. Studio searches PATH, explicit CLI path environment variables, ~/.local/bin, ~/bin, Homebrew, and conda locations. Install with: python3 -m pip install --user -U 'huggingface_hub[cli]'  or  python3 -m pip install --user -U modelscope"))
                             .font(.system(size: 11))
                             .foregroundStyle(StudioTheme.secondaryText)
                     } header: {

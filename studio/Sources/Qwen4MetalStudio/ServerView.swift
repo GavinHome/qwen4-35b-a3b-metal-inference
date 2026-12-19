@@ -13,6 +13,7 @@ struct ServerView: View {
 
     @State private var showingDownloadSheet = false
     @State private var showAdvancedOptions = false
+    @State private var environment = EnvironmentReport.healthy
 
     private var library: ModelLibrary { appState.modelLibrary }
     private var downloadManager: ModelDownloadManager { appState.modelDownloadManager }
@@ -30,6 +31,15 @@ struct ServerView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    ForEach(environment.issues, id: \.self) { issue in
+                        notice(
+                            issue.message,
+                            tint: issue.isBlocking ? StudioTheme.red : StudioTheme.orange,
+                            systemImage: issue.isBlocking
+                                ? "exclamationmark.octagon.fill"
+                                : "exclamationmark.triangle.fill"
+                        )
+                    }
                     if let message = failureMessage {
                         notice(message, tint: StudioTheme.red, systemImage: "exclamationmark.octagon.fill")
                     }
@@ -81,6 +91,7 @@ struct ServerView: View {
                 .environmentObject(appState)
                 .environmentObject(appSettings)
         }
+        .onAppear { environment = EnvironmentReport.evaluate() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             appState.shutdown()
         }
@@ -422,6 +433,7 @@ private struct ModelsSection: View {
             } else if visibleModels.isEmpty {
                 emptyHint
                 availableToDownload
+                downloadToolHint
             } else {
                 VStack(spacing: 8) {
                     ForEach(visibleModels) { model in
@@ -527,6 +539,33 @@ private struct ModelsSection: View {
                 }
             }
         }
+    }
+
+    /// Shown only when neither download tool is installed. Users are
+    /// expected to install `hf` or `modelscope` themselves.
+    @ViewBuilder
+    private var downloadToolHint: some View {
+        if downloadToolStatus == .bothMissing {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(L("Model downloads need the Hugging Face or ModelScope command-line tool. Install one of them, then relaunch Studio:"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(StudioTheme.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(DownloadToolStatus.bothMissing.installCommands, id: \.self) { command in
+                    Text(verbatim: command)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .foregroundStyle(StudioTheme.textSecondary)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(StudioTheme.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private var downloadToolStatus: DownloadToolStatus {
+        DownloadToolStatus.evaluate()
     }
 
     private func suggestedRow(_ item: SuggestedDownload) -> some View {

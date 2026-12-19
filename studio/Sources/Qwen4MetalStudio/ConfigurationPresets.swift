@@ -350,6 +350,14 @@ enum EngineLocator {
             candidates.append(expandedURL(override))
         }
 
+        // The packaged app ships the engine inside its own bundle.
+        let contents = bundle.bundleURL.appendingPathComponent("Contents", isDirectory: true)
+        candidates.append(contents.appendingPathComponent("Resources/engine/qwen4-metal4"))
+        candidates.append(contents.appendingPathComponent("MacOS/qwen4-metal4"))
+
+        // Ad-hoc builds can place the engine beside the .app.
+        candidates.append(bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("qwen4-metal4"))
+
         // Development checkout: studio/Sources/Qwen4MetalStudio -> repository root.
         let sourceFile = URL(fileURLWithPath: #filePath)
         let repositoryRoot = sourceFile
@@ -359,9 +367,6 @@ enum EngineLocator {
             .deletingLastPathComponent()
         candidates.append(repositoryRoot.appendingPathComponent("metal4_engine/build/qwen4-metal4"))
         candidates.append(repositoryRoot.appendingPathComponent("metal4_engine/build/mometal"))
-
-        // Installed or ad-hoc builds can place the engine beside the .app.
-        candidates.append(bundle.bundleURL.deletingLastPathComponent().appendingPathComponent("qwen4-metal4"))
 
         let home = fileManager.homeDirectoryForCurrentUser
         candidates.append(home.appendingPathComponent("qwen4-metal4"))

@@ -8,6 +8,51 @@ A native macOS SwiftUI control panel for `qwen4-metal4`. The app provides engine
 - **Swift tools:** 6.2
 - **Design:** Original dark-first SwiftUI interface using native materials, SF Symbols, and `NavigationSplitView`
 
+## Install the packaged app
+
+The packaged app carries the inference engine inside its own bundle. Nothing has to be compiled and no Xcode, CMake, or Metal toolchain is needed on the Mac that runs it.
+
+### Requirements
+
+| Item | Needed |
+|---|---|
+| macOS | 15 or later |
+| Chip | Apple Silicon (M1 or later) |
+| Memory | 32 GB recommended. The 4-bit model keeps about 21 GB on the GPU while it runs; Studio warns below 24 GB and 16 GB machines are not expected to run it (not tested) |
+| Disk | About 25 GB free for the 4-bit model plus the DFlash 2 draft |
+| Model download | The `hf` or `modelscope` command-line tool, see below |
+
+Studio checks the first three items and the engine at launch and shows the result at the top of its window.
+
+### First open
+
+The app is ad-hoc signed and not notarized. The first time, macOS refuses to open it:
+
+- Right-click **Qwen4MetalStudio.app** in Finder and choose **Open**, then confirm in the dialog, or
+- run `xattr -dr com.apple.quarantine /Applications/Qwen4MetalStudio.app` once after copying it into `/Applications`.
+
+### Get a model
+
+Out of the box there are no models. Downloads call a command-line tool that you install yourself; Studio does not bundle Python.
+
+```bash
+python3 -m pip install --user -U 'huggingface_hub[cli]'   # Hugging Face
+python3 -m pip install --user -U modelscope               # ModelScope
+```
+
+Relaunch Studio after installing. It finds the tools on `PATH`, in `~/.local/bin`, `~/bin`, Homebrew, and common conda environments (`~/miniforge3/bin`, `~/anaconda3/bin`, and similar). A tool whose interpreter no longer exists is skipped in favour of a working one. Set `HF_CLI_PATH` or `MODELSCOPE_CLI_PATH` to point at a specific executable.
+
+In **Models**, use the suggested entries or **Download Another Model…**. New models are saved into the **Models folder** (Advanced), `~/models` by default.
+
+The engine README's sources:
+
+```bash
+hf download mlx-community/Qwen4-35B-A3B-4bit --local-dir ~/models/Qwen4-35B-A3B-4bit
+hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir ~/models/Qwen4-35B-A3B-Dflash2
+```
+
+Hugging Face honors its usual environment variables in the tool's own process, for example `HF_ENDPOINT` for a mirror and `HF_TOKEN`.
+
 ## Build and run
 
 ### Swift Package
@@ -34,7 +79,7 @@ The Xcode target does not enable App Sandbox because Studio must spawn the local
 
 ### Build the engine
 
-Studio does not build or modify the inference engine. From the repository root:
+Studio does not build or modify the inference engine itself. To run from a checkout, build it from the repository root:
 
 ```bash
 cmake -S metal4_engine -B metal4_engine/build -DCMAKE_BUILD_TYPE=Release
@@ -44,16 +89,17 @@ cmake --build metal4_engine/build -j --target qwen4-metal4
 Studio searches for the executable in this order:
 
 1. `QWEN4_METAL_ENGINE`
-2. The development checkout at `metal4_engine/build/qwen4-metal4` or `metal4_engine/build/mometal`
-3. Beside the built `.app`
-4. `~/qwen4-metal4`
-5. `/usr/local/bin/qwen4-metal4`
+2. Inside the app bundle, at `Contents/Resources/engine/qwen4-metal4` (packaged builds)
+3. Beside the `.app`
+4. The development checkout at `metal4_engine/build/qwen4-metal4` or `metal4_engine/build/mometal`
+5. `~/qwen4-metal4`
+6. `/usr/local/bin/qwen4-metal4`
 
-You can always choose a different executable in **Settings → Engine**.
+Set `QWEN4_METAL_ENGINE` to use a different executable.
 
 ## Models
 
-Place model folders directly under `~/models`. A typical layout is:
+Place model folders directly under the **Models folder**, `~/models` by default (changeable under Advanced). A typical layout is:
 
 ```text
 ~/models/
@@ -78,7 +124,7 @@ python3 -m pip install --user -U 'huggingface_hub[cli]' modelscope
 
 - Hugging Face requires the `hf` executable from `huggingface_hub`.
 - ModelScope requires Python and the `modelscope` package, which provides the `modelscope` executable.
-- Studio searches `PATH`, the optional `HF_CLI_PATH` / `MODELSCOPE_CLI_PATH` overrides (or `HF_BIN` / `MODELSCOPE_BIN`), `~/.local/bin`, `~/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`. GUI apps often have a minimal `PATH`, so a `--user` install in `~/.local/bin` is supported directly.
+- Studio searches `PATH`, the optional `HF_CLI_PATH` / `MODELSCOPE_CLI_PATH` overrides (or `HF_BIN` / `MODELSCOPE_BIN`), `~/.local/bin`, `~/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, and common conda environments. GUI apps often have a minimal `PATH`, so a `--user` install in `~/.local/bin` is supported directly.
 
 In **Models**, choose **Download**, select **Hugging Face** or **ModelScope**, and enter:
 
@@ -95,6 +141,15 @@ modelscope download --model <repo> --local_dir <target>
 ```
 
 Combined stdout/stderr is streamed into **Logs**, tqdm-style percentages update the sheet, and **Cancel** sends SIGTERM followed by SIGKILL if needed. Only one download can run at a time. After a successful exit, Studio rescans the library and enables **Open Folder** and **Use Model** when the downloaded files are recognized as a ready model of the selected kind.
+
+### Package a release
+
+```bash
+studio/scripts/package.sh                # Release app with the engine embedded, zipped into studio/dist
+studio/scripts/package.sh --build-engine # rebuild the engine first
+```
+
+The script copies `metal4_engine/build/qwen4-metal4` into the bundle after the Xcode build and re-signs the app (ad-hoc). To ship a build that opens without the Gatekeeper prompt, sign and notarize the zip with a Developer ID instead.
 
 ## Architecture
 
