@@ -614,7 +614,31 @@ final class EngineClient: @unchecked Sendable {
             return true
         }
 
-        let chunk = try decoder.decode(ChatCompletionChunk.self, from: data)
+        let chunk: ChatCompletionChunk
+        do {
+            chunk = try decoder.decode(ChatCompletionChunk.self, from: data)
+        } catch {
+            let detail: String
+            if let decodingError = error as? DecodingError {
+                switch decodingError {
+                case .dataCorrupted(let ctx):
+                    detail = ctx.debugDescription
+                case .typeMismatch(_, let ctx):
+                    detail = "\(ctx.debugDescription) at \(ctx.codingPath.map(\.stringValue).joined(separator: "."))"
+                case .keyNotFound(let key, let ctx):
+                    detail = "key '\(key.stringValue)' not found at \(ctx.codingPath.map(\.stringValue).joined(separator: "."))"
+                case .valueNotFound(let type, let ctx):
+                    detail = "value of \(type) not found at \(ctx.codingPath.map(\.stringValue).joined(separator: "."))"
+                @unknown default:
+                    detail = String(describing: decodingError)
+                }
+            } else {
+                detail = String(describing: error)
+            }
+            onEvent(.failed("SSE chunk decode failed: \(detail). Raw: \(String(decoding: data, as: UTF8.self).prefix(200))"))
+            return true
+        }
+
         if let usage = chunk.usage {
             // Usage commonly arrives in the final chunk after finish_reason.
             onEvent(.finished(usage))

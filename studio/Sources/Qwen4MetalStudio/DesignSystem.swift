@@ -1,124 +1,117 @@
 import SwiftUI
 
+/// Builds a color that resolves differently for light and dark appearance.
+private func studioAdaptiveColor(light: Color, dark: Color) -> Color {
+    Color(nsColor: NSColor(name: nil) { appearance in
+        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return isDark ? NSColor(dark) : NSColor(light)
+    })
+}
+
+private extension Color {
+    init(studioHex hex: UInt32) {
+        self.init(
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0
+        )
+    }
+}
+
+/// Design tokens for the v6/v7 single-page layout. Every token resolves in
+/// both light and dark appearance; dark values follow the approved mockup
+/// palette (#0d1117 canvas, GitHub-style accents).
 enum StudioTheme {
-    /// Builds a color that resolves differently for light and dark appearance.
-    private static func adaptive(light: Color, dark: Color) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            return isDark ? NSColor(dark) : NSColor(light)
-        })
-    }
+    // MARK: Surfaces
 
-    static let canvas = adaptive(
-        light: Color(red: 0.953, green: 0.961, blue: 0.976),
-        dark: Color(red: 0.027, green: 0.039, blue: 0.055)
+    /// Window background: systemBackground / #0d1117.
+    static let background = studioAdaptiveColor(
+        light: Color(studioHex: 0xFFFFFF),
+        dark: Color(studioHex: 0x0D1117)
     )
-    static let canvasSecondary = adaptive(
-        light: Color(red: 0.910, green: 0.925, blue: 0.949),
-        dark: Color(red: 0.043, green: 0.063, blue: 0.082)
+    /// Card surface: secondarySystemBackground / #161b22.
+    static let card = studioAdaptiveColor(
+        light: Color(studioHex: 0xF2F2F7),
+        dark: Color(studioHex: 0x161B22)
     )
-    static let surface = adaptive(
-        light: .white,
-        dark: Color(red: 0.067, green: 0.091, blue: 0.112)
+    /// Hairline: separator / #21262d.
+    static let border = studioAdaptiveColor(
+        light: Color.black.opacity(0.115),
+        dark: Color(studioHex: 0x21262D)
     )
-    static let surfaceRaised = adaptive(
-        light: .white,
-        dark: Color(red: 0.086, green: 0.116, blue: 0.139)
+    /// Console surface: very light gray / near-black.
+    static let logBackground = studioAdaptiveColor(
+        light: Color(studioHex: 0xF6F8FA),
+        dark: Color(studioHex: 0x010409)
     )
-    static let accent = adaptive(
-        light: Color(red: 0.027, green: 0.620, blue: 0.500),
-        dark: Color(red: 0.365, green: 0.898, blue: 0.780)
+
+    // MARK: Text
+
+    /// Primary label color.
+    static let text = studioAdaptiveColor(
+        light: Color(studioHex: 0x1F2328),
+        dark: Color(studioHex: 0xE6EDF3)
     )
-    static let accentSecondary = adaptive(
-        light: Color(red: 0.800, green: 0.420, blue: 0.050),
-        dark: Color(red: 0.976, green: 0.655, blue: 0.412)
+    /// Secondary label color.
+    static let textSecondary = studioAdaptiveColor(
+        light: Color(studioHex: 0x59636E),
+        dark: Color(studioHex: 0x8B949E)
     )
-    static let info = adaptive(
-        light: Color(red: 0.145, green: 0.475, blue: 0.878),
-        dark: Color(red: 0.451, green: 0.686, blue: 0.980)
+
+    // MARK: Accents
+
+    /// Success / start button: #238636.
+    static let green = studioAdaptiveColor(
+        light: Color(studioHex: 0x1A7F37),
+        dark: Color(studioHex: 0x238636)
     )
-    static let warning = adaptive(
-        light: Color(red: 0.760, green: 0.500, blue: 0.020),
-        dark: Color(red: 0.980, green: 0.761, blue: 0.412)
+    /// Primary brand accent: #1f6feb.
+    static let blue = studioAdaptiveColor(
+        light: Color(studioHex: 0x0969DA),
+        dark: Color(studioHex: 0x1F6FEB)
     )
-    static let danger = adaptive(
-        light: Color(red: 0.820, green: 0.200, blue: 0.240),
-        dark: Color(red: 0.980, green: 0.451, blue: 0.471)
+    /// Transient states (starting, downloading): #f0883e.
+    static let orange = studioAdaptiveColor(
+        light: Color(studioHex: 0xBC4C00),
+        dark: Color(studioHex: 0xF0883E)
     )
-    static let success = adaptive(
-        light: Color(red: 0.090, green: 0.620, blue: 0.360),
-        dark: Color(red: 0.451, green: 0.898, blue: 0.620)
+    /// Destructive / stop: #f85149.
+    static let red = studioAdaptiveColor(
+        light: Color(studioHex: 0xCF222E),
+        dark: Color(studioHex: 0xF85149)
     )
-    static let primaryText = adaptive(
-        light: Color(red: 0.090, green: 0.125, blue: 0.169),
-        dark: Color(red: 0.937, green: 0.961, blue: 0.976)
+    /// Logo gradient tail / speculative features: #a371f3.
+    static let purple = studioAdaptiveColor(
+        light: Color(studioHex: 0x8250DF),
+        dark: Color(studioHex: 0xA371F3)
     )
-    static let secondaryText = adaptive(
-        light: Color(red: 0.365, green: 0.420, blue: 0.478),
-        dark: Color(red: 0.604, green: 0.671, blue: 0.714)
-    )
-    static let border = adaptive(
-        light: Color.black.opacity(0.10),
-        dark: Color.white.opacity(0.085)
-    )
+
     /// Subtle row stripe for dense lists.
-    static let stripe = adaptive(
-        light: Color.black.opacity(0.04),
-        dark: Color.white.opacity(0.018)
+    static let stripe = studioAdaptiveColor(
+        light: Color.black.opacity(0.035),
+        dark: Color.white.opacity(0.02)
     )
-    /// Inset background for embedded list surfaces.
-    static let insetBackground = adaptive(
-        light: Color.black.opacity(0.05),
-        dark: Color.black.opacity(0.16)
-    )
+
+    // MARK: Legacy aliases
+
+    /// Previous token names retained for views outside the single page
+    /// (ChatView, ModelDownloadSheet).
+    static let canvas = background
+    static let canvasSecondary = background
+    static let surface = card
+    static let surfaceRaised = card
+    static let insetBackground = logBackground
+    static let primaryText = text
+    static let secondaryText = textSecondary
+    static let accent = blue
+    static let accentSecondary = orange
+    static let info = blue
+    static let warning = orange
+    static let danger = red
+    static let success = green
 }
 
-struct StudioCanvas: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [StudioTheme.canvas, StudioTheme.canvasSecondary],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            RadialGradient(
-                colors: [StudioTheme.accent.opacity(0.075), .clear],
-                center: .topTrailing,
-                startRadius: 20,
-                endRadius: 620
-            )
-            RadialGradient(
-                colors: [StudioTheme.accentSecondary.opacity(0.035), .clear],
-                center: .bottomLeading,
-                startRadius: 40,
-                endRadius: 520
-            )
-        }
-        .ignoresSafeArea()
-    }
-}
-
-struct StudioCard<Content: View>: View {
-    private let padding: CGFloat
-    private let content: Content
-
-    init(padding: CGFloat = 20, @ViewBuilder content: () -> Content) {
-        self.padding = padding
-        self.content = content()
-    }
-
-    var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(StudioTheme.border, lineWidth: 1)
-            }
-            .shadow(color: .black.opacity(0.18), radius: 18, y: 8)
-    }
-}
+// MARK: - Shared components
 
 struct StudioPageHeader: View {
     let eyebrow: String
@@ -132,13 +125,13 @@ struct StudioPageHeader: View {
                 Text(eyebrow.uppercased())
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .tracking(1.6)
-                    .foregroundStyle(StudioTheme.accent)
+                    .foregroundStyle(StudioTheme.blue)
                 Text(title)
-                    .font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(StudioTheme.primaryText)
+                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .foregroundStyle(StudioTheme.text)
                 Text(subtitle)
                     .font(.system(size: 13))
-                    .foregroundStyle(StudioTheme.secondaryText)
+                    .foregroundStyle(StudioTheme.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 20)
@@ -149,7 +142,7 @@ struct StudioPageHeader: View {
 
 struct StudioTag: View {
     let title: String
-    var tint: Color = StudioTheme.accent
+    var tint: Color = StudioTheme.blue
     var systemImage: String? = nil
 
     var body: some View {
@@ -172,57 +165,15 @@ struct StudioTag: View {
     }
 }
 
-/// Hoverable "?" badge that carries a per-row explanation formerly placed in
-/// long section footers.
+/// Hoverable "?" badge that carries a per-row explanation.
 struct StudioInfoBadge: View {
     let text: String
 
     var body: some View {
         Image(systemName: "questionmark.circle")
             .font(.system(size: 11))
-            .foregroundStyle(StudioTheme.secondaryText)
+            .foregroundStyle(StudioTheme.textSecondary)
             .help(text)
-    }
-}
-
-struct StudioMetric: View {
-    let title: String
-    let value: String
-    var detail: String? = nil
-    var systemImage: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(StudioTheme.accent)
-                Spacer()
-            }
-            Text(value)
-                .font(.system(size: 21, weight: .semibold, design: .rounded))
-                .foregroundStyle(StudioTheme.primaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(StudioTheme.secondaryText)
-                if let detail {
-                    Text(detail)
-                        .font(.system(size: 10))
-                        .foregroundStyle(StudioTheme.secondaryText.opacity(0.75))
-                        .lineLimit(2)
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(StudioTheme.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(StudioTheme.border, lineWidth: 1)
-        }
     }
 }
 
@@ -236,15 +187,15 @@ struct StudioEmptyState: View {
         VStack(spacing: 14) {
             Image(systemName: systemImage)
                 .font(.system(size: 30, weight: .light))
-                .foregroundStyle(StudioTheme.accent.opacity(0.85))
+                .foregroundStyle(StudioTheme.blue.opacity(0.85))
                 .frame(width: 68, height: 68)
-                .background(StudioTheme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .background(StudioTheme.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             Text(title)
                 .font(.system(size: 17, weight: .semibold, design: .rounded))
-                .foregroundStyle(StudioTheme.primaryText)
+                .foregroundStyle(StudioTheme.text)
             Text(message)
                 .font(.system(size: 12))
-                .foregroundStyle(StudioTheme.secondaryText)
+                .foregroundStyle(StudioTheme.textSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 390)
             action()
@@ -254,13 +205,53 @@ struct StudioEmptyState: View {
     }
 }
 
+// MARK: - Buttons
+
+/// A solid, filled button style whose fill and label colors are pinned to
+/// concrete values and rendered entirely in SwiftUI. The system
+/// `.borderedProminent` / `.bordered` styles derive their fill from
+/// `Color.accentColor`, which AppKit re-resolves when the window loses key
+/// focus — on an unfocused window the accent fill washes out and the label
+/// can render blank. This style ignores window focus entirely, so buttons
+/// look identical whether the window is key or not.
+struct StudioSolidButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// Fill color. StudioTheme colors only adapt to light/dark appearance,
+    /// never to window focus.
+    var tint: Color
+    var font: Font = .system(size: 12, weight: .semibold)
+    var cornerRadius: CGFloat = 6
+    var horizontalPadding: CGFloat = 16
+    var verticalPadding: CGFloat = 5
+    /// Optional minimum width for the whole button (padding included).
+    var minWidth: CGFloat? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(font)
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, horizontalPadding)
+            .padding(.vertical, verticalPadding)
+            .frame(minWidth: minWidth, alignment: .center)
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(tint.opacity(configuration.isPressed ? 0.78 : 1))
+            )
+            .opacity(isEnabled ? 1 : 0.4)
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+// MARK: - State colors
+
 extension EngineSupervisor.RunState {
     var tint: Color {
         switch self {
-        case .running: StudioTheme.success
-        case .starting, .stopping: StudioTheme.warning
-        case .failed: StudioTheme.danger
-        case .stopped: StudioTheme.secondaryText
+        case .running: StudioTheme.green
+        case .starting, .stopping: StudioTheme.orange
+        case .failed: StudioTheme.red
+        case .stopped: StudioTheme.textSecondary
         }
     }
 }
@@ -268,9 +259,9 @@ extension EngineSupervisor.RunState {
 extension ModelCompleteness {
     var tint: Color {
         switch self {
-        case .ready: StudioTheme.success
-        case .missingWeights, .emptyWeights, .missingShards, .incompleteDownload: StudioTheme.warning
-        case .invalidConfig, .invalidIndex: StudioTheme.danger
+        case .ready: StudioTheme.green
+        case .missingWeights, .emptyWeights, .missingShards, .incompleteDownload: StudioTheme.orange
+        case .invalidConfig, .invalidIndex: StudioTheme.red
         }
     }
 }

@@ -37,6 +37,10 @@ final class AppState: ObservableObject {
     @Published private(set) var lastHealthError: String?
     @Published private(set) var restartRequired = false
 
+    /// Collapsible Logs section on the single page. Defaults are applied by
+    /// the engine state observer: expanded while running, collapsed otherwise.
+    @Published var isLogsExpanded = false
+
     @Published private(set) var chatItems: [ChatItem] = []
     @Published private(set) var isStreaming = false
     @Published var chatError: String?
@@ -53,6 +57,7 @@ final class AppState: ObservableObject {
     private let client = EngineClient()
     private var monitorTask: Task<Void, Never>?
     private var activeChatStream: ChatStream?
+    private var dependencyCancellables = Set<AnyCancellable>()
 
     init(
         configurationStore: ConfigurationStore = ConfigurationStore(),
@@ -75,6 +80,20 @@ final class AppState: ObservableObject {
             level: .debug
         )
 
+        observeDependencies()
+        startMonitoring()
+    }
+
+    deinit {
+        monitorTask?.cancel()
+        activeChatStream?.cancel()
+    }
+
+    /// Starts the periodic refresh loop. Called after init completes to avoid
+    /// a Swift 6 task-deallocation crash when `async let` scopes finish inside
+    /// a Task created during uninitialized `self` access.
+    func startMonitoring() {
+        guard monitorTask == nil else { return }
         monitorTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
@@ -86,14 +105,44 @@ final class AppState: ObservableObject {
         }
     }
 
-    deinit {
-        monitorTask?.cancel()
-        activeChatStream?.cancel()
-    }
-
     var engineState: EngineSupervisor.RunState { engine.state }
     var enginePID: pid_t? { engine.pid }
     var apiBaseURL: URL { configuration.baseURL }
+
+    /// The engine supervisor, model library, and download manager publish on
+    /// their own objects. Forward their changes so every view bound to
+    /// `AppState` (including the single-page ServerView) stays reactive, and
+    /// apply the default Logs section visibility on engine transitions.
+    private func observeDependencies() {
+        for cancellable in [
+            engine.objectWillChange,
+            modelLibrary.objectWillChange,
+            modelDownloadManager.objectWillChange,
+        ].map({ publisher in
+            publisher.sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.objectWillChange.send()
+                }
+            }
+        }) {
+            dependencyCancellables.insert(cancellable)
+        }
+
+        engine.objectWillChange.sink { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.applyDefaultLogVisibility()
+            }
+        }
+        .store(in: &dependencyCancellables)
+    }
+
+    private func applyDefaultLogVisibility() {
+        switch engine.state {
+        case .running, .starting: isLogsExpanded = true
+        case .stopped, .failed: isLogsExpanded = false
+        case .stopping: break
+        }
+    }
 
     func startEngine() async {
         do {
@@ -162,13 +211,11 @@ final class AppState: ObservableObject {
             return
         }
 
-        async let statusRequest = client.status(baseURL: baseURL, apiKey: apiKey)
-        async let statsRequest = client.stats(baseURL: baseURL, apiKey: apiKey)
-        async let modelsRequest = client.models(baseURL: baseURL, apiKey: apiKey)
-
-        do { status = try await statusRequest } catch { status = nil }
-        do { stats = try await statsRequest } catch { stats = nil }
-        do { remoteModels = try await modelsRequest } catch { remoteModels = [] }
+        // Sequential calls avoid the Swift 6 `async let` task-deallocation crash
+        // that occurs when these are cancelled mid-flight from a parent Task.
+        do { status = try await client.status(baseURL: baseURL, apiKey: apiKey) } catch { status = nil }
+        do { stats = try await client.stats(baseURL: baseURL, apiKey: apiKey) } catch { stats = nil }
+        do { remoteModels = try await client.models(baseURL: baseURL, apiKey: apiKey) } catch { remoteModels = [] }
         lastRefreshDate = Date()
 
         if health != nil {

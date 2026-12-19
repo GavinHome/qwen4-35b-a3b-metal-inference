@@ -7,7 +7,7 @@ enum StudioLanguage: String, CaseIterable, Identifiable {
         switch self {
         case .system: L("Follow System")
         case .english: "English"   // native name, never translated
-        case .chinese: "简体中文"    // native name, never translated
+        case .chinese: "中文"       // native name, never translated
         }
     }
 }
@@ -284,6 +284,39 @@ enum StudioStrings {
         "Choose…": "选择…",
         "Choose a Model Folder": "选择模型文件夹",
         "Choose qwen4-metal4": "选择 qwen4-metal4",
+
+        // Single page (v6/v7)
+        "Models on This Mac": "本机上的模型",
+        "%lld available": "%lld 个可用",
+        "No models on this Mac": "本机还没有模型",
+        "Download a Qwen4 checkpoint into ~/models, or pick one of the suggestions below.": "将 Qwen4 检查点下载到 ~/models，或选择下方的推荐模型。",
+        "Available to Download": "可下载的模型",
+        "Download Another Model…": "下载其他模型…",
+        "Open in Finder…": "在 Finder 中打开…",
+        "Engine Options": "引擎选项",
+        "Advanced": "高级",
+        "KV grows lazily from 4096 tokens": "KV 缓存从 4096 token 起按需增长",
+        "KV cache precision": "KV 缓存精度",
+        "(default)": "（默认）",
+        "DFlash 2 speculative decoding": "DFlash 2 投机解码",
+        "5-layer drafter · block=8 · top-k 16": "5 层草稿模型 · block=8 · top-k 16",
+        "CoreML input projections · f16 packs": "CoreML 输入投影 · f16 权重包",
+        "MTLMathModeSafe · lossless DFlash 2 on M1–M4": "MTLMathModeSafe · M1–M4 上 DFlash 2 无损",
+        "Quest sparse KV": "Quest 稀疏 KV",
+        "Suffix cache folder": "后缀缓存文件夹",
+        "Leave empty to keep the prefix cache memory-only.": "留空则前缀缓存仅存于内存。",
+        "Follow tail": "跟随末尾",
+        "Export": "导出",
+        "%lld lines": "%lld 行",
+        "Accept": "接受率",
+        "Downloading": "下载中",
+        "Downloading… %lld%%": "下载中… %lld%%",
+        "Running · PID %lld": "运行中 · PID %lld",
+        "Port %lld": "端口 %lld",
+        "Uptime %@": "运行时长 %@",
+        "Not running": "未运行",
+        "Copy Base URL": "拷贝 Base URL",
+        "Copied": "已拷贝",
     ]
 }
 

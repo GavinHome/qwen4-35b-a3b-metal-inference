@@ -18,6 +18,13 @@ enum StudioAppearance: String, CaseIterable, Identifiable {
         case .dark: .dark
         }
     }
+    var systemImageName: String {
+        switch self {
+        case .system: "circle.lefthalf.filled"
+        case .light: "sun.max"
+        case .dark: "moon"
+        }
+    }
 }
 
 @MainActor

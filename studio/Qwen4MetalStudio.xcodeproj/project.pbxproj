@@ -18,11 +18,8 @@
 		B10000000000000000000006 /* ConfigurationPresets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000006 /* ConfigurationPresets.swift */; };
 		B10000000000000000000007 /* LogStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000007 /* LogStore.swift */; };
 		B10000000000000000000008 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* DesignSystem.swift */; };
-		B10000000000000000000009 /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000009 /* DashboardView.swift */; };
-		B1000000000000000000000A /* ModelsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000A /* ModelsView.swift */; };
+		B10000000000000000000016 /* ServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* ServerView.swift */; };
 		B1000000000000000000000B /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* ChatView.swift */; };
-		B1000000000000000000000C /* LogsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000C /* LogsView.swift */; };
-		B1000000000000000000000D /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000D /* SettingsView.swift */; };
 		B1000000000000000000000E /* APIKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* APIKeyStore.swift */; };
 		B1000000000000000000000F /* ModelDownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000F /* ModelDownloadManager.swift */; };
 		B10000000000000000000010 /* ModelDownloadSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000010 /* ModelDownloadSheet.swift */; };
@@ -42,11 +39,8 @@
 		A10000000000000000000006 /* ConfigurationPresets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationPresets.swift; sourceTree = "<group>"; };
 		A10000000000000000000007 /* LogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogStore.swift; sourceTree = "<group>"; };
 		A10000000000000000000008 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
-		A10000000000000000000009 /* DashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardView.swift; sourceTree = "<group>"; };
-		A1000000000000000000000A /* ModelsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelsView.swift; sourceTree = "<group>"; };
+		A10000000000000000000016 /* ServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerView.swift; sourceTree = "<group>"; };
 		A1000000000000000000000B /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
-		A1000000000000000000000C /* LogsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogsView.swift; sourceTree = "<group>"; };
-		A1000000000000000000000D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A1000000000000000000000E /* APIKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIKeyStore.swift; sourceTree = "<group>"; };
 		A1000000000000000000000F /* ModelDownloadManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelDownloadManager.swift; sourceTree = "<group>"; };
 		A10000000000000000000010 /* ModelDownloadSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelDownloadSheet.swift; sourceTree = "<group>"; };
@@ -96,11 +90,8 @@
 				A10000000000000000000006 /* ConfigurationPresets.swift */,
 				A10000000000000000000007 /* LogStore.swift */,
 				A10000000000000000000008 /* DesignSystem.swift */,
-				A10000000000000000000009 /* DashboardView.swift */,
-				A1000000000000000000000A /* ModelsView.swift */,
+				A10000000000000000000016 /* ServerView.swift */,
 				A1000000000000000000000B /* ChatView.swift */,
-				A1000000000000000000000C /* LogsView.swift */,
-				A1000000000000000000000D /* SettingsView.swift */,
 				A1000000000000000000000E /* APIKeyStore.swift */,
 				A1000000000000000000000F /* ModelDownloadManager.swift */,
 				A10000000000000000000010 /* ModelDownloadSheet.swift */,
@@ -187,11 +178,8 @@
 				B10000000000000000000006 /* ConfigurationPresets.swift in Sources */,
 				B10000000000000000000007 /* LogStore.swift in Sources */,
 				B10000000000000000000008 /* DesignSystem.swift in Sources */,
-				B10000000000000000000009 /* DashboardView.swift in Sources */,
-				B1000000000000000000000A /* ModelsView.swift in Sources */,
+				B10000000000000000000016 /* ServerView.swift in Sources */,
 				B1000000000000000000000B /* ChatView.swift in Sources */,
-				B1000000000000000000000C /* LogsView.swift in Sources */,
-				B1000000000000000000000D /* SettingsView.swift in Sources */,
 				B1000000000000000000000E /* APIKeyStore.swift in Sources */,
 				B1000000000000000000000F /* ModelDownloadManager.swift in Sources */,
 				B10000000000000000000010 /* ModelDownloadSheet.swift in Sources */,
