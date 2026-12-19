@@ -113,12 +113,44 @@ final class ModelLibrary: ObservableObject {
     @Published private(set) var lastScanDate: Date?
     @Published var scanError: String?
 
-    let modelsDirectory: URL
+    /// Where local models are looked up and where new downloads are saved.
+    /// Changing it persists the choice and rescans.
+    @Published private(set) var modelsDirectory: URL
 
-    init(modelsDirectory: URL? = nil) {
-        self.modelsDirectory = (modelsDirectory
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("models", isDirectory: true))
-            .resolvingSymlinksInPath()
+    private let defaults: UserDefaults?
+
+    /// `modelsDirectory` forces a folder (used by tests); otherwise the
+    /// folder saved in Settings is used, falling back to `~/models` as the
+    /// engine README prescribes.
+    init(modelsDirectory: URL? = nil, defaults: UserDefaults? = UserDefaults(suiteName: "com.qwen4metal.studio")) {
+        self.defaults = modelsDirectory == nil ? defaults : nil
+        let saved = defaults?.string(forKey: Self.folderKey).flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+        self.modelsDirectory = Self.normalized(modelsDirectory ?? saved ?? ModelLibrary.defaultDirectory)
+    }
+
+    static let folderKey = "app.modelsFolder"
+
+    static var defaultDirectory: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("models", isDirectory: true)
+    }
+
+    private static func normalized(_ url: URL) -> URL {
+        url.resolvingSymlinksInPath()
+    }
+
+    /// Points the library at another folder, remembers it and rescans.
+    func setModelsDirectory(_ url: URL) async {
+        let normalized = Self.normalized(url)
+        guard normalized != modelsDirectory || defaults?.string(forKey: Self.folderKey) == nil else { return }
+        modelsDirectory = normalized
+        defaults?.set(normalized.path, forKey: Self.folderKey)
+        models = []
+        await scan()
+    }
+
+    /// Goes back to the default `~/models`.
+    func resetModelsDirectory() async {
+        await setModelsDirectory(Self.defaultDirectory)
     }
 
     func scan() async {

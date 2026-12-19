@@ -300,6 +300,15 @@ final class AppState: ObservableObject {
         lastSelectedModelName = nil
     }
 
+    func setModelsFolder(_ url: URL) async {
+        await modelLibrary.setModelsDirectory(url)
+        logStore.append(
+            line: "Models folder set to \(EngineLocator.abbreviatingHome(modelLibrary.modelsDirectory.path)).",
+            source: "studio",
+            level: .success
+        )
+    }
+
     func useDFlashDraft(_ model: LocalModel) {
         guard model.isUsableAsDFlashDraft else { return }
         updateConfiguration {

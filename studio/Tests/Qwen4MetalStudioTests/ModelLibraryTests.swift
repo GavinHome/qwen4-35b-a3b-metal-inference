@@ -156,3 +156,43 @@ final class ModelLibraryTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class ModelsFolderSettingTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suiteName: String!
+
+    override func setUp() async throws {
+        suiteName = "ModelsFolderSettingTests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+    }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    func testSavedFolderIsRestored() throws {
+        let saved = FileManager.default.temporaryDirectory.appendingPathComponent("saved-models", isDirectory: true)
+        try FileManager.default.createDirectory(at: saved, withIntermediateDirectories: true)
+        defaults.set(saved.path, forKey: ModelLibrary.folderKey)
+
+        let library = ModelLibrary(defaults: defaults)
+        XCTAssertEqual(library.modelsDirectory, saved.resolvingSymlinksInPath())
+    }
+
+    func testFallsBackToHomeModelsFolder() {
+        let library = ModelLibrary(defaults: defaults)
+        XCTAssertEqual(library.modelsDirectory, ModelLibrary.defaultDirectory.resolvingSymlinksInPath())
+    }
+
+    func testChangingFolderIsPersisted() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("other-models", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let library = ModelLibrary(defaults: defaults)
+
+        await library.setModelsDirectory(folder)
+
+        XCTAssertEqual(defaults.string(forKey: ModelLibrary.folderKey), folder.resolvingSymlinksInPath().path)
+        XCTAssertEqual(ModelLibrary(defaults: defaults).modelsDirectory, folder.resolvingSymlinksInPath())
+    }
+}

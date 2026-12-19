@@ -918,6 +918,11 @@ private struct EngineOptionsSection: View {
         }
 
         divider
+        optionRow(L("Models folder"), hint: L("Scanned for local models; new downloads are saved here.")) {
+            modelsFolderControl
+        }
+
+        divider
         optionRow(L("Suffix cache folder"), hint: L("Leave empty to keep the prefix cache memory-only.")) {
             TextField(
                 text: Binding(
@@ -937,6 +942,41 @@ private struct EngineOptionsSection: View {
             .font(.system(.body, design: .monospaced))
             .frame(width: Self.controlWidth, alignment: .trailing)
         }
+    }
+
+    /// Shows the current models folder and opens a folder picker to change it.
+    private var modelsFolderControl: some View {
+        HStack(spacing: 6) {
+            Button {
+                changeModelsFolder()
+            } label: {
+                Text(verbatim: EngineLocator.abbreviatingHome(appState.modelLibrary.modelsDirectory.path))
+                    .font(.system(size: 11))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(width: Self.controlWidth - 92, alignment: .leading)
+            }
+            .help(appState.modelLibrary.modelsDirectory.path)
+
+            Button(L("Change…")) {
+                changeModelsFolder()
+            }
+            .controlSize(.small)
+            .frame(width: 86)
+        }
+        .frame(width: Self.controlWidth, alignment: .trailing)
+    }
+
+    private func changeModelsFolder() {
+        let panel = NSOpenPanel()
+        panel.title = L("Choose a Models Folder")
+        panel.prompt = L("Change…")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = appState.modelLibrary.modelsDirectory
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Task { await appState.setModelsFolder(url) }
     }
 
     private func optionRow(
