@@ -797,7 +797,9 @@ private struct EngineOptionsSection: View {
                     }
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
-                    .frame(minWidth: 150, alignment: .trailing)
+                    // Fixed width: text fields stretch to any proposed width,
+                    // which would break the right-hand control column.
+                    .frame(width: 140, alignment: .trailing)
                 }
 
                 divider
