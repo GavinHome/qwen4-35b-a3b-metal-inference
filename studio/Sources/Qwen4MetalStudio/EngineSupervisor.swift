@@ -367,10 +367,15 @@ final class EngineSupervisor: ObservableObject {
 
     func stop() async throws {
         guard let runningProcess = process else {
+            if let adoptedPID = pid, state.isActive {
+                state = .stopping
+                await stopAdopted(adoptedPID)
+            } else {
             state = .stopped
             pid = nil
             processLock?.release()
             processLock = nil
+            }
             return
         }
 
@@ -416,6 +421,46 @@ final class EngineSupervisor: ObservableObject {
         guard state == .starting, process?.isRunning == true else { return }
         state = .running
         logStore.append(line: "Engine is ready.", source: "studio", level: .success)
+    }
+
+    /// The engine answers on the configured port but this session did not
+    /// launch it (for example Studio was relaunched while the engine from the
+    /// previous session kept running). Adopt it so the UI shows the real
+    /// state and Stop can terminate it by PID.
+    func adoptRunning(pid externalPID: Int32?) {
+        guard !state.isActive, process == nil else { return }
+        pid = externalPID
+        state = .running
+        logStore.append(
+            line: externalPID.map { "Using an engine that is already running (PID \($0))." }
+                ?? "Using an engine that is already running.",
+            source: "studio",
+            level: .info
+        )
+    }
+
+    /// The adopted engine went away without Studio stopping it.
+    func markExternalEngineGone() {
+        guard state == .running, process == nil, pid != nil else { return }
+        pid = nil
+        state = .stopped
+        logStore.append(line: "The running engine is no longer reachable.", source: "studio", level: .warning)
+    }
+
+    /// Kills an adopted engine that Studio does not own as a child process.
+    private func stopAdopted(_ targetPID: Int32) async {
+        kill(targetPID, SIGTERM)
+        let deadline = Date().addingTimeInterval(8)
+        while Date() < deadline, kill(targetPID, 0) == 0 {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        if kill(targetPID, 0) == 0 {
+            logStore.append(line: "Engine did not stop gracefully; sending SIGKILL.", source: "studio", level: .warning)
+            kill(targetPID, SIGKILL)
+        }
+        pid = nil
+        state = .stopped
+        logStore.append(line: "Engine stopped.", source: "studio", level: .info)
     }
 
     func restart(configuration: EngineConfiguration) async throws {
@@ -485,6 +530,10 @@ private final class EngineProcessLock {
         guard descriptor >= 0 else {
             throw EngineLaunchError.processStartFailed("Unable to open the engine lock file.")
         }
+
+        // The engine child must not inherit the lock, otherwise the lock would
+        // outlive this Studio process for as long as the engine runs.
+        fcntl(descriptor, F_SETFD, FD_CLOEXEC)
 
         guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             let existingPID = readPID()

@@ -109,6 +109,26 @@ final class AppState: ObservableObject {
     var enginePID: pid_t? { engine.pid }
     var apiBaseURL: URL { configuration.baseURL }
 
+    /// PID of the process listening on the engine port, if any. Used only to
+    /// label and stop an engine that this session did not launch.
+    private func enginePID(on baseURL: URL) -> Int32? {
+        guard let port = baseURL.port else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        process.arguments = ["-nP", "-t", "-iTCP:\(port)", "-sTCP:LISTEN"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return Int32(String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        } catch {
+            return nil
+        }
+    }
+
     /// The engine supervisor, model library, and download manager publish on
     /// their own objects. Forward their changes so every view bound to
     /// `AppState` (including the single-page ServerView) stays reactive, and
@@ -147,7 +167,7 @@ final class AppState: ObservableObject {
     func startEngine() async {
         do {
             if (try? await client.health(baseURL: apiBaseURL, apiKey: configuration.apiKey)) != nil {
-                throw EngineLaunchError.alreadyRunning(nil)
+                throw EngineLaunchError.alreadyRunning(engine.pid)
             }
             try await engine.start(configuration: configuration)
             restartRequired = false
@@ -200,9 +220,11 @@ final class AppState: ObservableObject {
             let response = try await client.health(baseURL: baseURL, apiKey: apiKey)
             health = response
             engine.markRunning()
+            if engine.state == .stopped { engine.adoptRunning(pid: enginePID(on: baseURL)) }
             lastHealthError = nil
             lastRefreshDate = Date()
         } catch {
+            engine.markExternalEngineGone()
             health = nil
             status = nil
             stats = nil

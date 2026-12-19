@@ -552,16 +552,33 @@ final class EngineClient: @unchecked Sendable {
         var decoder = SSEDecoder()
         var didFinish = false
 
-        for try await line in bytes.lines {
+        // `bytes.lines` can drop the blank line separating two events when it
+        // straddles a network chunk boundary, which merges two `data:` payloads
+        // into one invalid JSON document. Split lines from raw bytes instead.
+        var pending: [UInt8] = []
+        func emit(_ line: [UInt8]) throws -> Bool {
+            let text = String(decoding: line, as: UTF8.self)
+            if let event = decoder.feed(line: text),
+               try handle(event, didFinish: &didFinish, onEvent: onEvent) {
+                return true
+            }
+            return false
+        }
+        for try await byte in bytes {
             if Task.isCancelled {
                 onEvent(.cancelled)
                 return
             }
-            guard let event = decoder.feed(line: line) else { continue }
-            if try handle(event, didFinish: &didFinish, onEvent: onEvent) {
-                return
+            switch byte {
+            case 0x0A:
+                if pending.last == 0x0D { pending.removeLast() }
+                if try emit(pending) { return }
+                pending.removeAll(keepingCapacity: true)
+            default:
+                pending.append(byte)
             }
         }
+        if try emit(pending) { return }
 
         if let event = decoder.finish(), try handle(event, didFinish: &didFinish, onEvent: onEvent) {
             return

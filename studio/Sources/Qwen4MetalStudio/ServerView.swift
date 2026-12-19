@@ -147,12 +147,8 @@ private struct TopBar: View {
 
             statusPill
 
-            languageMenu
-
-            themeMenu
-
             // Engine start/stop lives in the bottom control bar; the top bar
-            // keeps only status, appearance, language and the Chat shortcut.
+            // keeps only status and the Chat shortcut.
             Button {
                 onOpenChat()
             } label: {
@@ -204,60 +200,6 @@ private struct TopBar: View {
         case .stopped: return L("Stopped")
         }
     }
-
-    /// Language picker (globe icon) next to the theme picker. The choice is
-    /// persisted in AppSettings and drives StudioLocalization immediately.
-    private var languageMenu: some View {
-        Menu {
-            ForEach(StudioLanguage.allCases) { language in
-                Button {
-                    appSettings.setLanguage(language)
-                } label: {
-                    if appSettings.language == language {
-                        Label(language.title, systemImage: "checkmark")
-                    } else {
-                        Text(language.title)
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: "globe")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(StudioTheme.textSecondary)
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(L("Language"))
-    }
-
-    private var themeMenu: some View {
-        Menu {
-            ForEach(StudioAppearance.allCases) { appearance in
-                Button {
-                    appSettings.setAppearance(appearance)
-                } label: {
-                    if appSettings.appearance == appearance {
-                        Label(appearance.title, systemImage: "checkmark")
-                    } else {
-                        Text(appearance.title)
-                    }
-                }
-            }
-        } label: {
-            Image(systemName: appSettings.appearance.systemImageName)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(StudioTheme.textSecondary)
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(L("Appearance"))
-    }
 }
 
 // MARK: - Statistics bar
@@ -275,7 +217,7 @@ private struct StatisticsBar: View {
         ], spacing: 10) {
             statisticCell(L("Decode"), value: rate(stats?.tokensPerSecond))
             statisticCell(L("Prefill"), value: rate(stats?.prefillTokensPerSecond))
-            statisticCell("TTFT", value: stats?.ttftMs?.avgMs.map { String(format: "%.0f ms", $0) } ?? "—")
+            statisticCell("TTFT", value: stats?.ttftMs?.avgMs.map { StudioFormat.duration(milliseconds: $0) } ?? "—")
             statisticCell(L("Accept"), value: stats?.speculationAcceptance.map { String(format: "%.1f%%", $0 * 100) } ?? "—")
             statisticCell("RSS", value: rssText)
         }
@@ -1183,6 +1125,7 @@ private struct LogPanel: View {
 
 private struct BottomControlBar: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var appSettings: AppSettings
 
     @State private var didCopyBaseURL = false
 
@@ -1222,6 +1165,8 @@ private struct BottomControlBar: View {
 
             Spacer(minLength: 12)
 
+            settingsGearMenu
+
             if appState.engineState.isActive {
                 Button {
                     Task { await appState.stopEngine() }
@@ -1260,6 +1205,48 @@ private struct BottomControlBar: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(StudioTheme.card)
+    }
+
+    /// Combined settings gear (appearance + language) in the bottom control bar.
+    private var settingsGearMenu: some View {
+        Menu {
+            Section(L("Appearance")) {
+                ForEach(StudioAppearance.allCases) { appearance in
+                    Button {
+                        appSettings.setAppearance(appearance)
+                    } label: {
+                        if appSettings.appearance == appearance {
+                            Label(appearance.title, systemImage: "checkmark")
+                        } else {
+                            Text(appearance.title)
+                        }
+                    }
+                }
+            }
+            Section(L("Language")) {
+                ForEach(StudioLanguage.allCases) { language in
+                    Button {
+                        appSettings.setLanguage(language)
+                    } label: {
+                        if appSettings.language == language {
+                            Label(language.title, systemImage: "checkmark")
+                        } else {
+                            Text(language.title)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "gearshape")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(StudioTheme.textSecondary)
+                .frame(width: 28, height: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(L("Settings"))
     }
 
     /// Copies the OpenAI-compatible base URL (http://127.0.0.1:{port}/v1) and

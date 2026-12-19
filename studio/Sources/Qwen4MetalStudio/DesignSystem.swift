@@ -111,6 +111,23 @@ enum StudioTheme {
     static let success = green
 }
 
+// MARK: - Duration formatting
+
+enum StudioFormat {
+    /// Latency in milliseconds shown in the unit that reads best: below one
+    /// second as milliseconds, below one minute as seconds, then as minutes.
+    static func duration(milliseconds ms: Double) -> String {
+        switch ms {
+        case ..<999.5:
+            String(format: "%.0f ms", ms)
+        case ..<59_950:
+            String(format: "%.1f s", ms / 1_000)
+        default:
+            String(format: "%.1f min", ms / 60_000)
+        }
+    }
+}
+
 // MARK: - Shared components
 
 struct StudioPageHeader: View {
