@@ -760,6 +760,10 @@ extension ModelsSection {
 private struct EngineOptionsSection: View {
     @EnvironmentObject private var appState: AppState
 
+    /// Every picker and text field in the control column is exactly this
+    /// wide, so their right edges line up as one column.
+    private static let controlWidth: CGFloat = 200
+
     @Binding var showAdvanced: Bool
 
     var body: some View {
@@ -769,9 +773,12 @@ private struct EngineOptionsSection: View {
                 .foregroundStyle(StudioTheme.text)
 
             VStack(spacing: 0) {
+                // Main rows: the few settings worth reaching for. Everything
+                // else lives behind Advanced, as in Splash.
                 optionRow(L("Context length"), hint: L("KV grows lazily from 4096 tokens")) {
                     Picker(L("Context length"), selection: contextLengthBinding) {
-                        Text(L("Auto") + " · " + shortTokenCount(32_768)).tag(32_768)
+                        Text(L("Auto") + " · " + shortTokenCount(1_048_576)).tag(EngineConfiguration.autoContextLength)
+                        Text(shortTokenCount(32_768)).tag(32_768)
                         Text(shortTokenCount(65_536)).tag(65_536)
                         Text(shortTokenCount(131_072)).tag(131_072)
                         Text(shortTokenCount(262_144)).tag(262_144)
@@ -782,19 +789,7 @@ private struct EngineOptionsSection: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(minWidth: 200, alignment: .trailing)
-                }
-
-                divider
-
-                optionRow(L("KV cache precision"), hint: nil) {
-                    Picker(L("KV cache precision"), selection: binding(\.kvBits)) {
-                        Text("8-bit " + L("(default)")).tag(8)
-                        Text("16-bit").tag(16)
-                        Text("4-bit").tag(4)
-                    }
-                    .labelsHidden()
-                    .frame(minWidth: 200, alignment: .trailing)
+                    .frame(width: Self.controlWidth, alignment: .trailing)
                 }
 
                 divider
@@ -816,32 +811,15 @@ private struct EngineOptionsSection: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(minWidth: 200, alignment: .trailing)
+                    .frame(width: Self.controlWidth, alignment: .trailing)
                 }
 
                 divider
 
-                optionRow(L("Strict math"), hint: L("MTLMathModeSafe · lossless DFlash 2 on M1–M4")) {
-                    Toggle("", isOn: binding(\.strictMath))
+                optionRow(L("Keep engine warm"), hint: nil) {
+                    Toggle("", isOn: binding(\.keepWarm))
                         .labelsHidden()
                         .toggleStyle(.switch)
-                }
-
-                divider
-
-                optionRow(L("Port"), hint: nil) {
-                    TextField(
-                        value: binding(\.port),
-                        format: .number.grouping(.never),
-                        prompt: Text(L("Port"))
-                    ) {
-                        EmptyView()
-                    }
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    // Text fields stretch to any proposed width; a fixed
-                    // width keeps the control column visually even.
-                    .frame(width: 200, alignment: .trailing)
                 }
 
                 divider
@@ -891,34 +869,52 @@ private struct EngineOptionsSection: View {
 
     @ViewBuilder
     private var advancedRows: some View {
-        // Placeholder group for the remaining launch knobs (suffix cache,
-        // Quest sparse KV, loop adapter).
-        divider
-        optionRow(L("Quest sparse KV"), hint: nil) {
-            Picker(L("Quest sparse KV"), selection: binding(\.sparseKVBudget)) {
-                Text(L("Exact dense")).tag(0)
-                ForEach(Self.sparseKVBudgetOptions, id: \.self) { budget in
-                    Text(grouped(budget)).tag(budget)
-                }
-                if !Self.sparseKVBudgetOptions.contains(appState.configuration.sparseKVBudget),
-                   appState.configuration.sparseKVBudget != 0 {
-                    Text(grouped(appState.configuration.sparseKVBudget))
-                        .tag(appState.configuration.sparseKVBudget)
-                }
+        // Rarely changed knobs: KV precision, strict math, port, loop adapter,
+        // suffix cache.
+        optionRow(L("KV cache precision"), hint: nil) {
+            Picker(L("KV cache precision"), selection: binding(\.kvBits)) {
+                Text("8-bit " + L("(default)")).tag(8)
+                Text("16-bit").tag(16)
+                Text("4-bit").tag(4)
             }
             .labelsHidden()
-            .frame(minWidth: 200, alignment: .trailing)
+            .frame(width: Self.controlWidth, alignment: .trailing)
+        }
+
+        divider
+        optionRow(L("Strict math"), hint: L("MTLMathModeSafe · lossless DFlash 2 on M1–M4")) {
+            Toggle("", isOn: binding(\.strictMath))
+                .labelsHidden()
+                .toggleStyle(.switch)
+        }
+
+        divider
+        optionRow(L("Port"), hint: nil) {
+            TextField(
+                value: binding(\.port),
+                format: .number.grouping(.never),
+                prompt: Text(L("Port"))
+            ) {
+                EmptyView()
+            }
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .frame(width: Self.controlWidth, alignment: .trailing)
         }
 
         divider
         optionRow(L("Loop adapter"), hint: nil) {
             Picker(L("Loop adapter"), selection: binding(\.loopMode)) {
-                ForEach(SpeculationMode.allCases) { mode in
-                    Text(L(mode.title)).tag(mode)
+                // "Custom folder" is left out: this page has no folder picker
+                // for a loop adapter, so the choice could only fail to launch.
+                Text(L("Auto")).tag(SpeculationMode.auto)
+                Text(L("Off")).tag(SpeculationMode.off)
+                if appState.configuration.loopMode == .custom {
+                    Text(L("Custom folder")).tag(SpeculationMode.custom)
                 }
             }
             .labelsHidden()
-            .frame(minWidth: 200, alignment: .trailing)
+            .frame(width: Self.controlWidth, alignment: .trailing)
         }
 
         divider
@@ -936,15 +932,10 @@ private struct EngineOptionsSection: View {
                 EmptyView()
             }
             .textFieldStyle(.roundedBorder)
-            .font(.system(size: 11, design: .monospaced))
-            .frame(width: 200, alignment: .trailing)
-        }
-
-        divider
-        optionRow(L("Keep engine warm"), hint: nil) {
-            Toggle("", isOn: binding(\.keepWarm))
-                .labelsHidden()
-                .toggleStyle(.switch)
+            // Same point size as the other controls: a smaller font shrinks
+            // the field itself and makes the row heights uneven.
+            .font(.system(.body, design: .monospaced))
+            .frame(width: Self.controlWidth, alignment: .trailing)
         }
     }
 
@@ -1040,8 +1031,9 @@ private struct EngineOptionsSection: View {
         return grouped(value)
     }
 
-    static let contextLengthOptions = [32_768, 65_536, 131_072, 262_144, 1_048_576]
-    static let sparseKVBudgetOptions = [4_096, 8_192, 12_288, 16_384, 24_576, 32_768, 65_536]
+    static let contextLengthOptions = [
+        EngineConfiguration.autoContextLength, 32_768, 65_536, 131_072, 262_144, 1_048_576,
+    ]
 }
 
 // MARK: - Logs section

@@ -31,7 +31,7 @@ enum EngineCommandBuilder {
         guard (1...65_535).contains(configuration.port) else {
             throw EngineLaunchError.invalidPort(configuration.port)
         }
-        guard configuration.maxSequenceLength > 0 else {
+        guard configuration.maxSequenceLength >= 0 else {
             throw EngineLaunchError.invalidContextLength(configuration.maxSequenceLength)
         }
         guard [4, 8, 16].contains(configuration.kvBits) else {
@@ -58,9 +58,12 @@ enum EngineCommandBuilder {
             "--model", configuration.expandedModelPath,
             "--host", "127.0.0.1",
             "--port", String(configuration.port),
-            "--max-seq", String(configuration.maxSequenceLength),
             "--kv-bits", String(configuration.kvBits)
         ]
+        // Auto context: no --max-seq, so the engine uses the model default.
+        if configuration.maxSequenceLength != EngineConfiguration.autoContextLength {
+            arguments += ["--max-seq", String(configuration.maxSequenceLength)]
+        }
 
         switch configuration.dflashMode {
         case .auto:
@@ -123,9 +126,8 @@ enum EngineCommandBuilder {
             arguments += ["--no-ane-share"]
         }
 
-        if configuration.sparseKVBudget > 0 {
-            arguments += ["--sparse-kv-budget", String(configuration.sparseKVBudget)]
-        }
+        // --sparse-kv-budget is deliberately not passed: the engine ignores it
+        // for Qwen4, the only family this studio launches.
 
         let trimmedCacheDir = configuration.cacheDir.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedCacheDir.isEmpty {

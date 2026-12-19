@@ -43,6 +43,8 @@ enum ANEMode: String, Codable, CaseIterable, Identifiable, Hashable, Sendable {
 struct EngineConfiguration: Codable, Hashable, Sendable {
     var enginePath: String
     var modelPath: String
+    /// Context window in tokens; `0` is Auto and leaves the choice to the
+    /// engine (its model default, 1M for Qwen4 with lazily grown KV).
     var maxSequenceLength: Int
     var kvBits: Int
     var dflashMode: SpeculationMode
@@ -69,10 +71,13 @@ struct EngineConfiguration: Codable, Hashable, Sendable {
     var apiKey: String
     var modelName: String
 
+    /// Sentinel for "let the engine decide".
+    static let autoContextLength = 0
+
     init(
         enginePath: String = EngineLocator.defaultEnginePath(),
         modelPath: String = "~/models/Qwen4-35B-A3B-4bit",
-        maxSequenceLength: Int = 32_768,
+        maxSequenceLength: Int = EngineConfiguration.autoContextLength,
         kvBits: Int = 8,
         dflashMode: SpeculationMode = .auto,
         dflashPath: String = "",

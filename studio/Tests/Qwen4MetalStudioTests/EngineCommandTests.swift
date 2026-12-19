@@ -20,7 +20,8 @@ final class EngineCommandTests: XCTestCase {
         XCTAssertEqual(try value(after: "--model", in: command.arguments), "\(home)/models/Qwen4-35B-A3B-4bit")
         XCTAssertEqual(try value(after: "--host", in: command.arguments), "127.0.0.1")
         XCTAssertEqual(try value(after: "--port", in: command.arguments), "8089")
-        XCTAssertEqual(try value(after: "--max-seq", in: command.arguments), "32768")
+        // The default context is Auto: the engine picks the model default.
+        XCTAssertFalse(command.arguments.contains("--max-seq"))
         XCTAssertEqual(try value(after: "--kv-bits", in: command.arguments), "8")
         XCTAssertEqual(try value(after: "--dflash", in: command.arguments), "auto")
         XCTAssertEqual(try value(after: "--mtp", in: command.arguments), "auto")
@@ -94,7 +95,8 @@ final class EngineCommandTests: XCTestCase {
         XCTAssertTrue(command.arguments.contains("--no-pld"))
         XCTAssertEqual(try value(after: "--ane-tag", in: command.arguments), "lut4")
         XCTAssertTrue(command.arguments.contains("--no-ane-share"))
-        XCTAssertEqual(try value(after: "--sparse-kv-budget", in: command.arguments), "8192")
+        // Qwen4 ignores --sparse-kv-budget, so it is never passed.
+        XCTAssertFalse(command.arguments.contains("--sparse-kv-budget"))
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         XCTAssertEqual(try value(after: "--cache-dir", in: command.arguments), "\(home)/studio-cache")
         XCTAssertEqual(try value(after: "--max-disk-cache-gb", in: command.arguments), "12")
@@ -201,8 +203,16 @@ final class EngineCommandTests: XCTestCase {
         XCTAssertThrowsError(try EngineCommandBuilder.build(configuration: configuration, environment: [:]))
 
         configuration.port = 8089
-        configuration.maxSequenceLength = 0
+        configuration.maxSequenceLength = -1
         XCTAssertThrowsError(try EngineCommandBuilder.build(configuration: configuration, environment: [:]))
+
+        // Auto context leaves the window to the engine.
+        configuration.maxSequenceLength = EngineConfiguration.autoContextLength
+        XCTAssertNoThrow(try EngineCommandBuilder.build(configuration: configuration, environment: [:]))
+        XCTAssertEqual(
+            try? EngineCommandBuilder.build(configuration: configuration, environment: [:]).arguments.contains("--max-seq"),
+            false
+        )
 
         configuration.maxSequenceLength = 32_768
         configuration.kvBits = 3
