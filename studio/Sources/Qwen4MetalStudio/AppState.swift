@@ -106,6 +106,9 @@ final class AppState: ObservableObject {
     }
 
     var engineState: EngineSupervisor.RunState { engine.state }
+    /// Startup phases finished so far and the total for the current launch.
+    var launchCompletedSteps: Int { engine.launchCompletedSteps }
+    var launchStepCount: Int { engine.launchStepCount }
     var enginePID: pid_t? { engine.pid }
     var apiBaseURL: URL { configuration.baseURL }
 

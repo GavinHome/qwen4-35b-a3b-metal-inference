@@ -45,11 +45,21 @@ struct ServerView: View {
                         StatisticsBar()
                     }
 
-                    ModelsSection(
-                        onOpenDownloadSheet: { showingDownloadSheet = true }
-                    )
+                    if appState.engineState == .starting {
+                        LaunchProgressCard()
+                    }
 
-                    EngineOptionsSection(showAdvanced: $showAdvancedOptions)
+                    // While the engine is launching nothing on the page can be
+                    // changed; only Stop in the control bar stays available.
+                    Group {
+                        ModelsSection(
+                            onOpenDownloadSheet: { showingDownloadSheet = true }
+                        )
+
+                        EngineOptionsSection(showAdvanced: $showAdvancedOptions)
+                    }
+                    .disabled(appState.engineState == .starting)
+                    .opacity(appState.engineState == .starting ? 0.55 : 1)
 
                     LogsSection()
                 }
@@ -154,6 +164,7 @@ private struct TopBar: View {
             } label: {
                 Label(L("Chat"), systemImage: "bubble.left.and.bubble.right")
             }
+            .disabled(appState.engineState == .starting || appState.engineState == .stopping)
             // Custom style with pinned colors: the system prominent style
             // derives its fill from the accent color, which AppKit fades
             // when the window is not key, leaving the label blank.
@@ -199,6 +210,82 @@ private struct TopBar: View {
         case .failed: return L("Needs attention")
         case .stopped: return L("Stopped")
         }
+    }
+}
+
+// MARK: - Launch progress
+
+/// Shown at the top of the page while the engine starts, in the style of a
+/// setup progress card: title, "n of m", a bar and a short hint. The engine
+/// never reports a percentage, so the bar advances one step at a time.
+private struct LaunchProgressCard: View {
+    @EnvironmentObject private var appState: AppState
+
+    private var total: Int { max(appState.launchStepCount, 1) }
+
+    /// The step being worked on has not completed yet, so the bar never
+    /// reads "full" before the engine is actually ready.
+    private var completed: Int { min(appState.launchCompletedSteps, total - 1) }
+
+    var body: some View {
+        let steps = EngineLaunchProgress.applicableSteps(for: appState.configuration)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(String(format: L("Starting %@"), appState.configuration.displayModelName))
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(StudioTheme.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Text(verbatim: "\(completed) of \(total)")
+                    .font(.system(size: 12)).monospacedDigit()
+                    .foregroundStyle(StudioTheme.textSecondary)
+            }
+
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(StudioTheme.blue.opacity(0.18))
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [StudioTheme.blue, StudioTheme.purple],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: proxy.size.width * Double(completed) / Double(total))
+                        .animation(.easeOut(duration: 0.3), value: completed)
+                }
+            }
+            .frame(height: 6)
+
+            HStack(spacing: 6) {
+                Image(systemName: "gearshape.2")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(StudioTheme.blue)
+                Text(currentStepTitle(steps))
+                    .font(.system(size: 12))
+                    .foregroundStyle(StudioTheme.textSecondary)
+            }
+
+            Text(L("The first start of a model prepares the GPU and can take a while. Other controls are unavailable until the engine is ready."))
+                .font(.system(size: 11))
+                .foregroundStyle(StudioTheme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(StudioTheme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(StudioTheme.border, lineWidth: 1)
+        }
+    }
+
+    private func currentStepTitle(_ steps: [EngineLaunchStep]) -> String {
+        guard completed < steps.count else { return L("Engine is getting ready.") }
+        return L(steps[completed].titleKey)
     }
 }
 
@@ -306,6 +393,7 @@ private struct ModelsSection: View {
 
     private var library: ModelLibrary { appState.modelLibrary }
     private var downloadManager: ModelDownloadManager { appState.modelDownloadManager }
+    private var launchStepCount: Int { appState.launchStepCount }
 
     /// Main-model rows. DFlash 2 drafts are excluded here and shown as a
     /// badge on the main model they pair with instead.
@@ -535,7 +623,11 @@ private struct ModelsSection: View {
 
                 Spacer(minLength: 8)
 
-                if isSelected {
+                if isSelected, appState.engineState == .starting {
+                    Text(launchingText)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(StudioTheme.blue)
+                } else if isSelected {
                     Image(systemName: "checkmark")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(StudioTheme.green)
@@ -561,6 +653,14 @@ private struct ModelsSection: View {
         let configured = EngineLocator.expandedURL(appState.configuration.modelPath).standardizedFileURL
         guard library.models.contains(where: { $0.id == configured }) else { return nil }
         return configured
+    }
+
+    private var launchingText: String {
+        if launchStepCount > 0 {
+            let current = min(appState.launchCompletedSteps + 1, launchStepCount)
+            return String(format: L("%lld of %lld steps"), current, launchStepCount)
+        }
+        return L("Starting")
     }
 
     private func rowSubtitle(_ model: LocalModel) -> String {
@@ -1130,6 +1230,7 @@ private struct BottomControlBar: View {
     @State private var didCopyBaseURL = false
 
     private var downloadManager: ModelDownloadManager { appState.modelDownloadManager }
+    private var launchStepCount: Int { appState.launchStepCount }
 
     var body: some View {
         HStack(spacing: 16) {
@@ -1155,10 +1256,12 @@ private struct BottomControlBar: View {
                     .foregroundStyle(StudioTheme.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Text(stateLine)
-                    .font(.system(size: 11))
-                    .foregroundStyle(StudioTheme.textSecondary)
-                    .lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(stateLine)
+                        .font(.system(size: 11))
+                        .foregroundStyle(StudioTheme.textSecondary)
+                        .lineLimit(1)
+                }
             }
 
             copyBaseURLButton
@@ -1184,7 +1287,7 @@ private struct BottomControlBar: View {
                         minWidth: 80
                     )
                 )
-                .disabled(appState.engineState == .starting || appState.engineState == .stopping)
+                .disabled(appState.engineState == .stopping)
             } else {
                 Button {
                     Task { await appState.startEngine() }
@@ -1307,11 +1410,23 @@ private struct BottomControlBar: View {
                 parts.append(String(format: L("Uptime %@"), Self.duration(uptime)))
             }
             return [L("Running"), parts.joined(separator: " · ")].joined(separator: " · ")
-        case .starting: return L("Starting")
+        case .starting: return launchingLine
         case .stopping: return L("Stopping")
         case .failed: return L("Needs attention")
         case .stopped: return L("Not running")
         }
+    }
+
+    private var launchingLine: String {
+        var parts = [L("Starting")]
+        if launchStepCount > 0 {
+            let current = min(appState.launchCompletedSteps + 1, launchStepCount)
+            parts.append(String(format: L("%lld of %lld steps"), current, launchStepCount))
+        }
+        if let startedAt = appState.engine.launchStartedAt {
+            parts.append(Self.duration(Date().timeIntervalSince(startedAt)))
+        }
+        return parts.joined(separator: " · ")
     }
 
     private static func duration(_ seconds: Double) -> String {

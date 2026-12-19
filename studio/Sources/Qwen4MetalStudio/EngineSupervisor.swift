@@ -285,6 +285,15 @@ final class EngineSupervisor: ObservableObject {
     private var outputPipe: Pipe?
     private var processLock: EngineProcessLock?
 
+    /// Launch progress driven by the engine's own startup output.
+    @Published private(set) var launchCompletedSteps = 0
+    @Published private(set) var launchStepCount = 0
+    @Published private(set) var launchStartedAt: Date?
+    private var launchConfiguration = EngineConfiguration()
+    /// Tail of the previous output chunk, so a marker split across two reads
+    /// is still matched.
+    private var launchOutputTail = ""
+
     init(logStore: LogStore, fileManager: FileManager = .default) {
         self.logStore = logStore
         self.fileManager = fileManager
@@ -331,7 +340,9 @@ final class EngineSupervisor: ObservableObject {
                     return
                 }
                 Task { @MainActor [weak self] in
-                    self?.logStore.append(data, source: "engine")
+                    guard let self else { return }
+                    self.logStore.append(data, source: "engine")
+                    self.advanceLaunchProgress(for: data)
                 }
             }
 
@@ -342,6 +353,12 @@ final class EngineSupervisor: ObservableObject {
                 lock.release()
                 throw EngineLaunchError.processStartFailed(error.localizedDescription)
             }
+
+            launchConfiguration = configuration
+            launchCompletedSteps = 0
+            launchStepCount = EngineLaunchProgress.applicableSteps(for: configuration).count
+            launchOutputTail = ""
+            launchStartedAt = Date()
 
             processLock = lock
             process = newProcess
@@ -423,6 +440,17 @@ final class EngineSupervisor: ObservableObject {
         logStore.append(line: "Engine is ready.", source: "studio", level: .success)
     }
 
+    private func advanceLaunchProgress(for data: Data) {
+        guard state == .starting, launchStepCount > 0 else { return }
+        let text = launchOutputTail + String(decoding: data, as: UTF8.self)
+        launchOutputTail = String(text.suffix(64))
+        launchCompletedSteps = EngineLaunchProgress.completedSteps(
+            in: text,
+            configuration: launchConfiguration,
+            after: launchCompletedSteps
+        )
+    }
+
     /// The engine answers on the configured port but this session did not
     /// launch it (for example Studio was relaunched while the engine from the
     /// previous session kept running). Adopt it so the UI shows the real
@@ -486,6 +514,7 @@ final class EngineSupervisor: ObservableObject {
         process = nil
         outputPipe = nil
         pid = nil
+        launchStartedAt = nil
         processLock?.release()
         processLock = nil
 
