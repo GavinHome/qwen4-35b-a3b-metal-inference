@@ -20,6 +20,7 @@
 		B10000000000000000000008 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000008 /* DesignSystem.swift */; };
 		B10000000000000000000099 /* EngineLaunchProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000099 /* EngineLaunchProgress.swift */; };
 		B10000000000000000000098 /* StudioEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000098 /* StudioEnvironment.swift */; };
+		B10000000000000000000097 /* CodingAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000097 /* CodingAgents.swift */; };
 		B10000000000000000000016 /* ServerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000016 /* ServerView.swift */; };
 		B1000000000000000000000B /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000B /* ChatView.swift */; };
 		B1000000000000000000000E /* APIKeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000000E /* APIKeyStore.swift */; };
@@ -43,6 +44,7 @@
 		A10000000000000000000008 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		A10000000000000000000099 /* EngineLaunchProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineLaunchProgress.swift; sourceTree = "<group>"; };
 		A10000000000000000000098 /* StudioEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioEnvironment.swift; sourceTree = "<group>"; };
+		A10000000000000000000097 /* CodingAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodingAgents.swift; sourceTree = "<group>"; };
 		A10000000000000000000016 /* ServerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerView.swift; sourceTree = "<group>"; };
 		A1000000000000000000000B /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		A1000000000000000000000E /* APIKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIKeyStore.swift; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 				A10000000000000000000008 /* DesignSystem.swift */,
 				A10000000000000000000099 /* EngineLaunchProgress.swift */,
 				A10000000000000000000098 /* StudioEnvironment.swift */,
+				A10000000000000000000097 /* CodingAgents.swift */,
 				A10000000000000000000016 /* ServerView.swift */,
 				A1000000000000000000000B /* ChatView.swift */,
 				A1000000000000000000000E /* APIKeyStore.swift */,
@@ -186,6 +189,7 @@
 				B10000000000000000000008 /* DesignSystem.swift in Sources */,
 				B10000000000000000000099 /* EngineLaunchProgress.swift in Sources */,
 				B10000000000000000000098 /* StudioEnvironment.swift in Sources */,
+				B10000000000000000000097 /* CodingAgents.swift in Sources */,
 				B10000000000000000000016 /* ServerView.swift in Sources */,
 				B1000000000000000000000B /* ChatView.swift in Sources */,
 				B1000000000000000000000E /* APIKeyStore.swift in Sources */,

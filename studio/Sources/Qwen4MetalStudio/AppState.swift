@@ -306,6 +306,31 @@ final class AppState: ObservableObject {
         lastSelectedModelName = nil
     }
 
+    /// Opens a coding agent in Terminal, pointed at the running engine.
+    func launchCodingAgent(_ kind: CodingAgentKind) {
+        guard engine.state == .running else {
+            logStore.append(line: CodingAgentError.engineNotRunning.localizedDescription, source: "studio", level: .warning)
+            return
+        }
+        do {
+            guard let target = CodingAgentLauncher.makeTarget(configuration: configuration, models: remoteModels) else {
+                throw EngineClientError.invalidResponse
+            }
+            try CodingAgentLauncher.launch(kind, target: target, executable: CodingAgentLocator.locate(kind))
+            logStore.append(
+                line: "Started \(kind.title) on \(target.model) at \(target.endpoint.absoluteString).",
+                source: "studio",
+                level: .success
+            )
+        } catch {
+            logStore.append(
+                line: "\(kind.title) could not be started: \(error.localizedDescription)",
+                source: "studio",
+                level: .error
+            )
+        }
+    }
+
     func setModelsFolder(_ url: URL) async {
         await modelLibrary.setModelsDirectory(url)
         logStore.append(

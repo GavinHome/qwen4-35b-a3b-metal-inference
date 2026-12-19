@@ -112,6 +112,25 @@ Main options are the ones worth changing; the rest are under **Advanced**.
 
 One engine process runs at a time. Changing the selected model or its options while the engine runs restarts it.
 
+## Use the local model in coding agents
+
+The **Coding Agents** menu next to Start opens a command-line agent in Terminal, already pointed at the running engine. Nothing in the agent's own configuration is changed: Studio writes its settings to `~/Library/Application Support/com.qwen4metal.studio/agents/` and the agent reads them for that launch only.
+
+| Agent | How Studio connects it | Verified |
+|---|---|---|
+| **DSH** (`@deepseek-ai/dsh`) | Starts `dsh --profile web` with an extra `--patch` layer that adds one provider for the engine and makes the current model the default | Yes, against a running engine |
+| **OpenCode** | Starts `opencode` with a provider passed through `OPENCODE_CONFIG_CONTENT` | Yes, version 1.18 |
+| **Pi** | Listed with install steps only; not launched from Studio | Not installed here, so not wired up |
+
+The menu finds agents on `PATH`, in `~/.bun/bin`, `~/.opencode/bin`, `~/.local/bin`, `~/bin`, and Homebrew. An agent that is not installed appears under **Install guide** with its install command and website. The engine has to be running before an agent can be launched.
+
+Install commands:
+
+```bash
+bun install -g @deepseek-ai/dsh            # DSH
+curl -fsSL https://opencode.ai/install | bash   # OpenCode
+```
+
 ## HTTP API
 
 While the engine runs, the OpenAI-compatible endpoint is `http://127.0.0.1:8089/v1`. Studio uses these read-only routes to display its statistics; they are safe to call from other tools as well:

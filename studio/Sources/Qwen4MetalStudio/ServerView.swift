@@ -224,6 +224,85 @@ private struct TopBar: View {
     }
 }
 
+// MARK: - Coding agent install guide
+
+/// How to install a coding agent Studio could not find.
+private struct CodingAgentGuideView: View {
+    @EnvironmentObject private var appSettings: AppSettings
+    @Environment(\.dismiss) private var dismiss
+
+    let kind: CodingAgentKind
+
+    @State private var didCopy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Image(systemName: "terminal")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(StudioTheme.blue)
+                    .frame(width: 26)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: kind.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(StudioTheme.text)
+                    Text(String(format: L("%@ is not installed. Install it, then relaunch Studio."), kind.title))
+                        .font(.system(size: 11))
+                        .foregroundStyle(StudioTheme.textSecondary)
+                }
+            }
+
+            if kind.installCommands.isEmpty {
+                Text(L("No install command is listed here; see the project's website."))
+                    .font(.system(size: 12))
+                    .foregroundStyle(StudioTheme.textSecondary)
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(kind.installCommands, id: \.self) { command in
+                        HStack(spacing: 8) {
+                            Text(verbatim: command)
+                                .font(.system(size: 12, design: .monospaced))
+                                .textSelection(.enabled)
+                                .foregroundStyle(StudioTheme.text)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .background(StudioTheme.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                            Button(didCopy ? L("Copied") : L("Copy")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(command, forType: .string)
+                                didCopy = true
+                            }
+                            .buttonStyle(.borderless)
+                            .controlSize(.small)
+                        }
+                    }
+                }
+            }
+
+            if !kind.canLaunch, CodingAgentLocator.isInstalled(kind) {
+                Text(String(format: L("Studio cannot launch %@ yet."), kind.title))
+                    .font(.system(size: 11))
+                    .foregroundStyle(StudioTheme.textSecondary)
+            }
+
+            HStack {
+                Button(L("Open Website")) {
+                    NSWorkspace.shared.open(kind.website)
+                }
+                Spacer()
+                Button(L("OK")) {
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+        .background(StudioTheme.background)
+    }
+}
+
 // MARK: - Launch progress
 
 /// Shown at the top of the page while the engine starts, in the style of a
@@ -1312,6 +1391,7 @@ private struct BottomControlBar: View {
     @EnvironmentObject private var appSettings: AppSettings
 
     @State private var didCopyBaseURL = false
+    @State private var guideFor: CodingAgentKind?
 
     private var downloadManager: ModelDownloadManager { appState.modelDownloadManager }
     private var launchStepCount: Int { appState.launchStepCount }
@@ -1351,6 +1431,8 @@ private struct BottomControlBar: View {
             copyBaseURLButton
 
             Spacer(minLength: 12)
+
+            codingAgentsMenu
 
             settingsGearMenu
 
@@ -1392,6 +1474,59 @@ private struct BottomControlBar: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
         .background(StudioTheme.card)
+        .sheet(item: $guideFor) { kind in
+            CodingAgentGuideView(kind: kind)
+                .environmentObject(appSettings)
+        }
+    }
+
+    /// Installed agents start on the local model; the rest get install steps.
+    private var codingAgentsMenu: some View {
+        let installed = CodingAgentKind.allCases.filter { CodingAgentLocator.isInstalled($0) }
+        let missing = CodingAgentKind.allCases.filter { !CodingAgentLocator.isInstalled($0) }
+
+        return Menu {
+            Section(L("Launch with the local model")) {
+                ForEach(installed) { kind in
+                    Button(kind.title) {
+                        appState.launchCodingAgent(kind)
+                    }
+                    .disabled(!appState.engineState.isActive)
+                }
+                if installed.isEmpty {
+                    Text(L("Not installed"))
+                } else if !appState.engineState.isActive {
+                    // Greyed entries look like a detection failure without this.
+                    Text(L("Start the engine first."))
+                }
+            }
+            Section(L("Install guide")) {
+                ForEach(missing) { kind in
+                    Button(String(format: L("Install %@"), kind.title)) {
+                        guideFor = kind
+                    }
+                }
+                // Pi is installed but cannot be launched from here yet.
+                ForEach(installed.filter { !$0.canLaunch }) { kind in
+                    Button(String(format: L("Install %@"), kind.title)) {
+                        guideFor = kind
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "terminal")
+                    .font(.system(size: 12, weight: .medium))
+                Text(L("Coding Agents"))
+                    .font(.system(size: 12))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(StudioTheme.textSecondary)
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderedButton)
+        .fixedSize()
     }
 
     /// Combined settings gear (appearance + language) in the bottom control bar.
