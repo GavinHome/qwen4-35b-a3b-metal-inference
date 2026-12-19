@@ -114,22 +114,18 @@ One engine process runs at a time. Changing the selected model or its options wh
 
 ## Use the local model in coding agents
 
-The **Coding Agents** menu next to Start opens a command-line agent in Terminal, already pointed at the running engine. Nothing in the agent's own configuration is changed: Studio writes its settings to `~/Library/Application Support/com.qwen4metal.studio/agents/` and the agent reads them for that launch only.
+The **Coding Agents** menu next to Start connects a coding agent to the running engine.
 
-| Agent | How Studio connects it | Verified |
+| Agent | What Studio does | Verified |
 |---|---|---|
-| **DSH** (`@deepseek-ai/dsh`) | Starts `dsh --profile web` with an extra `--patch` layer that adds one provider for the engine and makes the current model the default | Yes, against a running engine |
-| **OpenCode** | Starts `opencode` with a provider passed through `OPENCODE_CONFIG_CONTENT` | Yes, version 1.18 |
-| **Pi** | Listed with install steps only; not launched from Studio | Not installed here, so not wired up |
+| **DSH** (DeepSeek Harness desktop app) | Registers the engine as a provider in the app's profile and opens the app | Provider shape tested against DSH with a running engine; opening the desktop app not tested from the menu |
+| **OpenCode** | Starts `opencode` in Terminal with a provider passed through `OPENCODE_CONFIG_CONTENT` | Yes, version 1.18 |
 
-The menu finds agents on `PATH`, in `~/.bun/bin`, `~/.opencode/bin`, `~/.local/bin`, `~/bin`, and Homebrew. An agent that is not installed appears under **Install guide** with its install command and website. The engine has to be running before an agent can be launched.
+**DSH.** The desktop app boots a profile that its own command line refuses to launch with overrides, so Studio edits that profile's patch file instead: `~/.dsh/profiles/desktop/cordis.patch.yml`. Studio never rewrites anything you wrote there: it adds one provider called `qwen4-metal-studio` and leaves every other entry, including a provider you added by hand for the same address, exactly as it is. The provider carries a placeholder `Authorization` header, because DSH requires a credential and the engine checks none. A dated backup is written beside the file before every change. After the app opens, pick **Qwen4 Metal Studio** and a model in its model picker; Studio leaves the app's default model alone, so the app keeps working when the engine is stopped.
 
-Install commands:
+**OpenCode.** Studio writes a small config to `~/Library/Application Support/com.qwen4metal.studio/agents/` and a `.command` script that exports it. The agent's own configuration is not touched.
 
-```bash
-bun install -g @deepseek-ai/dsh            # DSH
-curl -fsSL https://opencode.ai/install | bash   # OpenCode
-```
+The engine has to be running before an agent can be launched. The menu lists agents that are not installed under **Install guide**. Pi is listed there too: it is not launched from Studio yet.
 
 ## HTTP API
 

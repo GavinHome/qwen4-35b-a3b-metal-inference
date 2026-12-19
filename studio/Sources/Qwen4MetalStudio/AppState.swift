@@ -316,9 +316,9 @@ final class AppState: ObservableObject {
             guard let target = CodingAgentLauncher.makeTarget(configuration: configuration, models: remoteModels) else {
                 throw EngineClientError.invalidResponse
             }
-            try CodingAgentLauncher.launch(kind, target: target, executable: CodingAgentLocator.locate(kind))
+            let outcome = try CodingAgentLauncher.launch(kind, target: target, executable: CodingAgentLocator.locate(kind))
             logStore.append(
-                line: "Started \(kind.title) on \(target.model) at \(target.endpoint.absoluteString).",
+                line: "\(kind.title): \(outcome)",
                 source: "studio",
                 level: .success
             )
